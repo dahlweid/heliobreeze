@@ -1,0 +1,245 @@
+@* Today's switching times on a 24-hour ring. Hidden until a program was read. *@
+@implements IDisposable
+@inject IVentilationClient Client
+@inject TimeProvider Time
+@{ _culture.Apply(); }
+
+@if (_schedule is { } schedule)
+{
+    var now = Time.GetLocalNow();
+    var minute = now.Hour * 60 + now.Minute;
+    var slots = Today(schedule, now);
+    var current = slots.FirstOrDefault(s => s.Start <= minute && minute < s.End);
+    var description = $"{T.ScheduleNow(Clock(minute))}. {string.Join("; ", slots.Select(SlotLabel))}";
+    var used = slots.Select(slot => Level(slot.Level)).ToHashSet();
+    <section class="@SectionClass">
+        <div class="schedule-head">
+            <h2>@T.ScheduleToday</h2>
+            @if (!Automatic)
+            {
+                <span class="schedule-badge" title="@T.ScheduleOnlyAutomatic">@T.ScheduleAutomaticBadge</span>
+            }
+        </div>
+        <div class="schedulering">
+            <svg viewBox="-32 -32 196 196" role="img" aria-label="@(current is null ? T.ScheduleNoneToday : $"{T.Level(current.Level)}, {T.ScheduleUntil(Clock(current.End))}")">
+                <desc>@description</desc>
+                <circle class="track" cx="66" cy="66" r="@Radius" />
+                @foreach (var slot in slots)
+                {
+                    <circle class="slot lv@(Level(slot.Level))" cx="66" cy="66" r="@Radius" stroke-width="@Width(slot.Level)" stroke-dasharray="@Dash(slot)" stroke-dashoffset="@Offset(slot)" transform="rotate(-90 66 66)" />
+                }
+                @foreach (var hour in new[] { 0, 6, 12, 18 })
+                {
+                    var (x1, y1) = Point(hour * 60, Radius + 11);
+                    var (x2, y2) = Point(hour * 60, Radius + 14);
+                    <line class="hour" x1="@x1" y1="@y1" x2="@x2" y2="@y2" />
+                }
+                @foreach (var (time, labelled) in Switches(slots))
+                {
+                    var (x1, y1) = Point(time, Radius - 10);
+                    var (x2, y2) = Point(time, Radius + 10);
+                    <g class="switch">
+                        <line x1="@x1" y1="@y1" x2="@x2" y2="@y2" />
+                        @if (labelled)
+                        {
+                            var (x, y) = LabelPoint(time);
+                            <g><text x="@x" y="@y">@Clock(time)</text></g>
+                        }
+                    </g>
+                }
+                @{ var (nowX, nowY) = Point(minute, Radius); }
+                <circle class="now" cx="@nowX" cy="@nowY" r="7" />
+                @if (current is not null)
+                {
+                    <g>
+                        <text class="unit" x="66" y="50">@T.FanLevel</text>
+                        <text class="level" x="66" y="80">@current.Level</text>
+                        <text class="unit" x="66" y="96">@T.ScheduleUntil(Clock(current.End))</text>
+                    </g>
+                }
+                else
+                {
+                    <g><text class="level" x="66" y="80">@Format.Missing</text></g>
+                }
+            </svg>
+            <b>@T.ScheduleProfile(schedule.Profile)</b>
+            @if (slots.Count == 0)
+            {
+                <p class="muted">@T.ScheduleNoneToday</p>
+            }
+            <ul class="legend" role="list" aria-label="@T.FanLevel">
+                @for (var level = 0; level <= 4; level++)
+                {
+                    var legendClass = used.Contains(level) ? $"lv{level}" : $"lv{level} unused";
+                    <li class="@legendClass"><span class="swatch"></span>@(level == 0 ? T.ScheduleLevelOff : level.ToString(System.Globalization.CultureInfo.InvariantCulture))</li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+else if (_error is { } error)
+{
+    <section class="@SectionClass">
+        <h2>@T.ScheduleToday</h2>
+        <p class="muted">@error</p>
+    </section>
+}
+
+@code {
+    /// <summary>Whether the unit runs in automatic mode, the only mode that follows the weekly program.</summary>
+    [Parameter]
+    public bool Automatic { get; set; } = true;
+
+    /// <summary>Use the mobile Airflow Lab container instead of a panel.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    private string SectionClass => Compact ? "lab-schedule today-schedule" : "panel today-schedule";
+
+    private const double Radius = 52;
+    private const int MinutesPerDay = 24 * 60;
+    private static readonly double Circumference = 2 * Math.PI * Radius;
+
+    /// <summary>How long a read program is shown before it is read again; the server caches it longer.</summary>
+    private static readonly TimeSpan RefreshAfter = TimeSpan.FromMinutes(5);
+
+    private WeeklySchedule? _schedule;
+    private string? _error;
+    private DateTimeOffset _loadedAt;
+    private bool _loading;
+    private ITimer? _timer;
+    private UiCulture _culture;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        _culture = UiCulture.Capture();
+        _timer = Time.CreateTimer(_ => _ = InvokeAsync(TickAsync), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        await LoadAsync();
+    }
+
+    private async Task TickAsync()
+    {
+        if (Time.GetUtcNow() - _loadedAt >= RefreshAfter)
+            await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_loading)
+            return;
+        _loading = true;
+        try
+        {
+            _schedule = await Client.GetScheduleAsync();
+            _error = null;
+        }
+        catch (VentilationClientException ex)
+        {
+            // Keep showing the last program; only explain failures the user can act on.
+            _error = ex.Code is "schedule_login_failed" or "schedule_retry_later" ? T.Error(ex.Code, ex.Message) : null;
+        }
+        finally
+        {
+            _loadedAt = Time.GetUtcNow();
+            _loading = false;
+        }
+    }
+
+    /// <summary>Today's intervals in minutes since midnight, sorted.</summary>
+    private static List<Slot> Today(WeeklySchedule schedule, DateTimeOffset now)
+    {
+        var weekday = ((int)now.DayOfWeek + 6) % 7 + 1;
+        var day = schedule.Days.FirstOrDefault(d => d.Weekday == weekday);
+        if (day is null)
+            return [];
+        var slots = new List<Slot>();
+        foreach (var interval in day.Intervals)
+        {
+            if (Minutes(interval.From) is not { } start || Minutes(interval.To) is not { } end)
+                continue;
+            if (end == MinutesPerDay - 1 || (end == 0 && start > 0))
+                end = MinutesPerDay;
+            if (end > start)
+                slots.Add(new Slot(start, end, interval.FanLevel));
+        }
+        slots.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return slots;
+    }
+
+    private static int? Minutes(string time) =>
+        TimeOnly.TryParseExact(time, "H:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed)
+            ? parsed.Hour * 60 + parsed.Minute
+            : null;
+
+    private static string Clock(int minutes) => FormattableString.Invariant($"{minutes / 60:00}:{minutes % 60:00}");
+
+    private static string LevelLabel(int level) => level == 0 ? T.FansOff : T.Level(level);
+
+    private static int Level(int level) => Math.Clamp(level, 0, 4);
+
+    /// <summary>Ring thickness; a higher level draws a wider arc so levels differ by more than their shade.</summary>
+    private static string Width(int level) =>
+        FormattableString.Invariant($"{(Level(level) == 0 ? 3 : 2 + 3.5 * Level(level)):0.#}");
+
+    /// <summary>Distinct switching times of the day; a time is labelled only if it keeps clear of the previous label.</summary>
+    private static List<(int Minute, bool Labelled)> Switches(List<Slot> slots)
+    {
+        const int MinGap = 75;
+        var times = slots.SelectMany(slot => new[] { slot.Start, slot.End })
+            .Where(time => time is > 0 and < MinutesPerDay)
+            .Distinct()
+            .Order()
+            .ToList();
+        var switches = new List<(int Minute, bool Labelled)>();
+        int? last = null;
+        foreach (var time in times)
+        {
+            var labelled = last is null || time - last >= MinGap;
+            if (labelled)
+                last = time;
+            switches.Add((time, labelled));
+        }
+        // The first and last labels meet again at midnight.
+        var first = switches.FindIndex(s => s.Labelled);
+        var final = switches.FindLastIndex(s => s.Labelled);
+        if (final > first && switches[first].Minute + MinutesPerDay - switches[final].Minute < MinGap)
+            switches[final] = (switches[final].Minute, false);
+        return switches;
+    }
+
+    private static string SlotLabel(Slot slot) => $"{Clock(slot.Start)}–{Clock(slot.End)}, {LevelLabel(slot.Level)}";
+
+    private static string Dash(Slot slot)
+    {
+        // A small gap separates neighbouring intervals.
+        var length = Math.Max(slot.End - slot.Start, 0) * Circumference / MinutesPerDay;
+        return FormattableString.Invariant($"{Math.Max(length - 1.5, 0.5):0.##} {Circumference:0.##}");
+    }
+
+    private static string Offset(Slot slot) => FormattableString.Invariant($"{-slot.Start * Circumference / MinutesPerDay:0.##}");
+
+    /// <summary>Centre of a switching time label, clear of its tick: wide labels need more room at the sides than at the top.</summary>
+    private static (string X, string Y) LabelPoint(int minutes)
+    {
+        const double TickEnd = Radius + 10, Gap = 5, HalfWidth = 13, HalfHeight = 5.5;
+        var angle = minutes * 2 * Math.PI / MinutesPerDay;
+        return Point(minutes, TickEnd + Gap + HalfWidth * Math.Abs(Math.Sin(angle)) + HalfHeight * Math.Abs(Math.Cos(angle)));
+    }
+
+    private static (string X, string Y) Point(int minutes, double radius)
+    {
+        var angle = minutes * 2 * Math.PI / MinutesPerDay - Math.PI / 2;
+        return (FormattableString.Invariant($"{66 + radius * Math.Cos(angle):0.##}"), FormattableString.Invariant($"{66 + radius * Math.Sin(angle):0.##}"));
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _timer?.Dispose();
+
+    /// <summary>An interval of today.</summary>
+    /// <param name="Start">Minutes since midnight.</param>
+    /// <param name="End">Minutes since midnight, exclusive; 1440 for the end of the day.</param>
+    /// <param name="Level">Fan level; 0 switches the fans off.</param>
+    private sealed record Slot(int Start, int End, int Level);
+}

@@ -1,0 +1,129 @@
+@implements IDisposable
+@inject AppSession Session
+@inject TimeProvider Time
+
+@if (_state is not { } state)
+{
+    <div class="placeholder" role="status">@T.Loading</div>
+}
+else if (state.Unit is not { } unit)
+{
+    <UnitSetup />
+}
+else
+{
+    <div class="unit-head">
+        <div>
+            <h1>@unit.Article</h1>
+            <p class="subtitle">@T.Software @unit.SoftwareVersion · @unit.Host</p>
+        </div>
+        <img src="_content/HelioBreeze.UI/kwl-front.svg" alt="" width="84" height="94" />
+    </div>
+
+    @if (state.Status is { } status)
+    {
+        var stale = !Live || Format.IsStale(state, Time.GetUtcNow());
+        <section class="app-section" aria-label="@T.Alerts">
+            @if (status.Alerts.Count > 0)
+            {
+                @if (stale)
+                {
+                    <p class="subtitle">@T.LastReportedAlerts</p>
+                }
+                <ul class="unit-alerts" role="list">
+                    @foreach (var alert in status.Alerts.OrderBy(a => a.Severity == AlertSeverity.Error ? 0 : a.Severity == AlertSeverity.Warning ? 1 : 2))
+                    {
+                        <li>
+                            <span class="alert-icon @AlertTone(alert.Severity)"><AppIcon Name="@(alert.Severity == AlertSeverity.Warning ? "warning" : "info")" /></span>
+                            <div>
+                                <span class="alert-kind @AlertTone(alert.Severity)">@Severity(alert.Severity)</span>
+                                <strong>@T.Alert(alert)</strong>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            else if (!stale)
+            {
+                <p class="all-clear"><AppIcon Name="check" />@T.NoActiveAlerts</p>
+            }
+        </section>
+
+        <section class="app-section">
+            <h2>@T.OperatingState</h2>
+            <dl class="app-data">
+                <div class="data-row">
+                    <dt>
+                        @T.Bypass
+                        <small class="row-detail">
+                            @T.RoomThreshold: @Format.Threshold(status.Bypass.RoomTemperature) ·
+                            @T.OutdoorThreshold: @Format.Threshold(status.Bypass.MinOutdoorTemperature)
+                        </small>
+                    </dt>
+                    <dd>@(status.Bypass.IsOpen switch { true => T.BypassOpen, false => T.BypassClosed, _ => T.BypassPositionUnavailable })</dd>
+                </div>
+                <div class="data-row">
+                    <dt>
+                        @T.Holiday
+                        @if (status.Holiday.Mode != HolidayMode.Off)
+                        {
+                            <small class="row-detail">@T.Period: @status.Holiday.Start – @status.Holiday.End</small>
+                        }
+                    </dt>
+                    <dd>@Format.Holiday(status.Holiday)</dd>
+                </div>
+                @foreach (var sensor in status.Sensors.Where(s => s.Kind != SensorKind.Humidity))
+                {
+                    <div class="data-row"><dt>@(sensor.Kind == SensorKind.Co2 ? "CO₂" : "VOC") @sensor.Index</dt><dd>@Format.Sensor(sensor)</dd></div>
+                }
+            </dl>
+        </section>
+    }
+    else
+    {
+        <div class="placeholder" role="status">@T.Connection(state.Connection)</div>
+    }
+
+    @if (state.UnitConfigurable)
+    {
+        <details class="disclosure app-section">
+            <summary>@T.SetupTitle</summary>
+            <UnitSetup Embedded="true" />
+        </details>
+    }
+}
+
+@code {
+    [CascadingParameter(Name = "AppLive")]
+    public bool Live { get; set; }
+
+    private ControllerState? _state;
+
+    protected override void OnInitialized()
+    {
+        Session.StateChanged += OnStateChanged;
+        _state = Session.State;
+    }
+
+    private void OnStateChanged(ControllerState state) => _ = InvokeAsync(() =>
+    {
+        _state = state;
+        StateHasChanged();
+    });
+
+    private static string Severity(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Error => T.SeverityError,
+        AlertSeverity.Warning => T.SeverityWarning,
+        _ => T.SeverityInfo,
+    };
+
+    private static string AlertTone(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Error => "t-err",
+        AlertSeverity.Warning => "t-warn",
+        _ => "t-info",
+    };
+
+    public void Dispose() => Session.StateChanged -= OnStateChanged;
+}

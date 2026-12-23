@@ -1,0 +1,135 @@
+@page "/log"
+@using HelioBreeze.Server.Hosting
+@implements IDisposable
+@inject LogBuffer Buffer
+@{ _culture.Apply(); }
+
+<PageTitle>@T.Log · HelioBreeze</PageTitle>
+
+<div class="log-head">
+    <div>
+        <h1>@T.Log</h1>
+        <p class="muted">@T.LogIntro(Buffer.Capacity)</p>
+    </div>
+    <div class="row log-filters">
+        <select @bind="Area" aria-label="@T.AllAreas">
+            <option value="">@T.AllAreas</option>
+            @foreach (var area in Areas)
+            {
+                <option value="@area">@area</option>
+            }
+        </select>
+        <select @bind="MinLevel" aria-label="@T.LevelInformation">
+            <option value="@LogLevel.Debug">@T.LevelDebug</option>
+            <option value="@LogLevel.Information">@T.LevelInformation</option>
+            <option value="@LogLevel.Warning">@T.LevelWarning</option>
+            <option value="@LogLevel.Error">@T.LevelError</option>
+        </select>
+        <input type="search" placeholder="@T.FilterLog" aria-label="@T.FilterLog" @bind="Filter" @bind:event="oninput" />
+        <button class="btn" @onclick="TogglePause">@(Paused ? T.Resume : T.Pause)</button>
+    </div>
+</div>
+
+<div class="log" data-testid="log">
+    @foreach (var entry in Visible)
+    {
+        <div class="log-line">
+            <span class="log-time">@entry.Timestamp.ToLocalTime().ToString("HH:mm:ss")</span>
+            <span class="log-level @LevelCss(entry.Level)">@LevelLabel(entry.Level)</span>
+            <span class="log-area">@entry.Area</span>
+            <span class="log-message">@entry.Message</span>
+            @if (entry.Exception is not null)
+            {
+                <span class="log-exception">@entry.Exception</span>
+            }
+        </div>
+    }
+    @if (Visible.Count == 0)
+    {
+        <div class="muted">@T.NoLogEntries</div>
+    }
+</div>
+
+@code {
+    /// <summary>Maximum number of rendered lines.</summary>
+    private const int MaxVisible = 500;
+
+    private readonly CancellationTokenSource _disposed = new();
+    private volatile bool _dirty;
+    private IReadOnlyList<LogEntry>? _frozen;
+    private UiCulture _culture;
+
+    private string Area { get; set; } = "";
+    private LogLevel MinLevel { get; set; } = LogLevel.Information;
+    private string Filter { get; set; } = "";
+    private bool Paused => _frozen is not null;
+    private IReadOnlyList<LogEntry> Source => _frozen ?? Buffer.GetEntries();
+    private IReadOnlyList<string> Areas => [.. Source.Select(e => e.Area).Distinct().Order(StringComparer.OrdinalIgnoreCase)];
+    private IReadOnlyList<LogEntry> Visible => [.. Source.AsEnumerable().Reverse().Where(Matches).Take(MaxVisible)];
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _culture = UiCulture.Capture();
+        Buffer.EntryAdded += OnEntryAdded;
+        _ = RenderLoopAsync(_disposed.Token);
+    }
+
+    private void TogglePause() => _frozen = _frozen is null ? Buffer.GetEntries() : null;
+
+    private bool Matches(LogEntry entry) =>
+        entry.Level >= MinLevel
+        && (Area.Length == 0 || entry.Area == Area)
+        && (Filter.Length == 0
+            || entry.Message.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+            || entry.Category.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+            || entry.Exception?.Contains(Filter, StringComparison.OrdinalIgnoreCase) == true);
+
+    private static string LevelLabel(LogLevel level) => level switch
+    {
+        LogLevel.Critical or LogLevel.Error => "ERROR",
+        LogLevel.Warning => "WARN",
+        LogLevel.Information => "INFO",
+        _ => "DEBUG",
+    };
+
+    private static string LevelCss(LogLevel level) => level switch
+    {
+        LogLevel.Critical or LogLevel.Error => "is-error",
+        LogLevel.Warning => "is-warning",
+        LogLevel.Information => "is-info",
+        _ => "is-debug",
+    };
+
+    /// <summary>Runs on the logging thread, so it only marks the view as outdated.</summary>
+    private void OnEntryAdded(LogEntry entry) => _dirty = true;
+
+    /// <summary>Re-renders at most twice per second while new entries arrive and the view is live.</summary>
+    private async Task RenderLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (_dirty && !Paused)
+                {
+                    _dirty = false;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page closed.
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Buffer.EntryAdded -= OnEntryAdded;
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

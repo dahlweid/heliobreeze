@@ -1,0 +1,90 @@
+@* Read-only settings and sensor readings. *@
+
+<section class="panel bypass-panel">
+    <div class="row bypass-head">
+        <h2>@T.Bypass</h2>
+        <span class="pill @(Status.Bypass.IsOpen == true ? "p-ok" : "p-off")">
+            @(Status.Bypass.IsOpen switch { true => T.BypassOpen, false => T.BypassClosed, null => T.BypassPositionUnavailable })
+        </span>
+    </div>
+    <svg class="bypass-diagram @BypassRoute" viewBox="0 0 320 100" aria-hidden="true">
+        <rect class="bypass-core" x="125" y="46" width="70" height="44" rx="6" />
+        <path class="bypass-fins" d="M140 54v28m13-28v28m14-28v28m13-28v28" />
+        <g class="bypass-common">
+            <path d="M15 68h35m220 0h35" />
+            <path class="bypass-arrow" d="m295 58 10 10-10 10" />
+        </g>
+        <g class="bypass-through">
+            <path d="M50 68h220" />
+            <path class="bypass-arrow" d="m222 60 8 8-8 8" />
+        </g>
+        <g class="bypass-route">
+            <path d="M50 68V22h220v46" />
+            <path class="bypass-arrow" d="m166 14 8 8-8 8" />
+        </g>
+    </svg>
+    <div class="bypass-thresholds">
+        <div>
+            <span class="muted small">@T.BypassRoom</span>
+            <b class="t-warn">@Format.Threshold(Status.Bypass.RoomTemperature)</b>
+        </div>
+        <div>
+            <span class="muted small">@T.BypassMinOutdoor</span>
+            <b class="t-info">@Format.Threshold(Status.Bypass.MinOutdoorTemperature)</b>
+        </div>
+    </div>
+</section>
+
+<section class="panel sensors-panel">
+    <h2>@T.Sensors</h2>
+    @if (Status.Sensors.Count == 0)
+    {
+        <p class="muted">@T.NoSensors</p>
+    }
+    @foreach (var sensor in Status.Sensors)
+    {
+        <div class="sensor-reading">
+            @if (sensor.Kind == SensorKind.Humidity)
+            {
+                <svg class="humidity-drop" viewBox="0 0 64 80" aria-hidden="true">
+                    <path d="M32 5C25 19 8 35 8 49a24 24 0 0 0 48 0C56 35 39 19 32 5Z" />
+                    <path class="drop-glint" d="M18 49a14 14 0 0 0 14 14" />
+                </svg>
+            }
+            <div class="sensor-value">
+                <span class="muted">@SensorName(sensor) @sensor.Index</span>
+                <b>@Format.Sensor(sensor)</b>
+                @if (sensor.Kind == SensorKind.Humidity)
+                {
+                    <meter class="humidity-meter" min="0" max="100" value="@sensor.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                           aria-label="@($"{T.Humidity} {sensor.Index}")">@Format.Sensor(sensor)</meter>
+                    <div class="meter-scale" aria-hidden="true"><span>0 %</span><span>100 %</span></div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+<section class="panel holiday-panel">
+    <h2>@T.Holiday</h2>
+    <p>@Format.Holiday(Status.Holiday)</p>
+    @if (Status.Holiday.Mode != HolidayMode.Off)
+    {
+        <p class="muted small">@T.Period: @Status.Holiday.Start – @Status.Holiday.End</p>
+    }
+</section>
+
+@code {
+    /// <summary>The current status.</summary>
+    [Parameter, EditorRequired]
+    public VentilationStatus Status { get; set; } = null!;
+
+    private string BypassRoute => Status.Bypass.IsOpen switch { true => "is-open", false => "is-closed", null => "" };
+
+    private static string SensorName(SensorReading sensor) => sensor.Kind switch
+    {
+        SensorKind.Humidity => T.Humidity,
+        SensorKind.Co2 => "CO₂",
+        _ => "VOC",
+    };
+}

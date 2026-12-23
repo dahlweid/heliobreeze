@@ -1,0 +1,143 @@
+@page "/devices"
+@using HelioBreeze.Server.Hosting
+@using HelioBreeze.Server.Pairing
+@using Microsoft.Extensions.Options
+@using Net.Codecrete.QrCodeGenerator
+@implements IDisposable
+@inject PairingService Pairing
+@inject IOptions<ControllerOptions> Options
+@inject TimeProvider Time
+@{ _culture.Apply(); }
+
+<PageTitle>@T.Apps · HelioBreeze</PageTitle>
+
+<h1>@T.Apps</h1>
+
+<section class="panel">
+    <h2>@T.PairTitle</h2>
+    <p class="muted">@T.PairIntro</p>
+    @if (_invitation is { } invitation && invitation.ExpiresAt > Time.GetUtcNow())
+    {
+        <div class="pairing">
+            @if (_qrSvg is { } svg)
+            {
+                <div class="qr" role="img" aria-label="@T.PairingCode">@((MarkupString)svg)</div>
+            }
+            <div>
+                <div class="muted small">@T.PairingCode</div>
+                <div class="code" data-testid="pairing-code">@Grouped(invitation.Code)</div>
+                <div class="muted small">@T.ValidUntil(Format.Time(invitation.ExpiresAt))</div>
+                @if (invitation.Link is null)
+                {
+                    <div class="hint warn small">@T.NoPublicUrl</div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        @if (_invitation is not null)
+        {
+            <div class="hint warn">@T.CodeExpired</div>
+        }
+        <button class="btn primary" @onclick="CreateInvitation">@T.NewCode</button>
+    }
+</section>
+
+<section class="panel">
+    <h2>@T.PairedDevices <span class="muted small">@T.DeviceCount(_devices.Count, Options.Value.MaxPairedDevices)</span></h2>
+    @if (_devices.Count == 0)
+    {
+        <p class="muted">@T.NoDevices</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr><th></th><th>@T.PairedAt</th><th>@T.LastSeen</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var device in _devices)
+                {
+                    <tr>
+                        <td>
+                            <b>@device.Name</b>
+                            <details>
+                                <summary aria-label="@($"{T.DeviceId}: {Format.DeviceId(device.Id)}")">@Format.DeviceId(device.Id)</summary>
+                                <code>@device.Id</code>
+                            </details>
+                        </td>
+                        <td>@Format.DateTime(device.PairedAt)</td>
+                        <td>@(device.LastSeenAt is { } seen ? Format.Ago(seen, Time.GetUtcNow()) : T.Never)</td>
+                        <td>
+                            @if (_removing == device.Id)
+                            {
+                                <div>@T.RemoveQuestion(device.Name)</div>
+                                <div class="row actions">
+                                    <button class="btn danger" @onclick="() => Revoke(device.Id)">@T.Remove</button>
+                                    <button class="btn" @onclick="() => _removing = null">@T.Cancel</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="btn danger" @onclick="() => _removing = device.Id">@T.Remove</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private PairingInvitation? _invitation;
+    private string? _qrSvg;
+    private IReadOnlyList<PairedDevice> _devices = [];
+    private Guid? _removing;
+    private ITimer? _timer;
+    private UiCulture _culture;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _culture = UiCulture.Capture();
+        _devices = Pairing.Devices;
+        Pairing.DevicesChanged += OnDevicesChanged;
+        _timer = Time.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+    }
+
+    private void CreateInvitation()
+    {
+        _invitation = Pairing.CreateInvitation();
+        _qrSvg = _invitation.Link is { } link
+            ? QrCode.EncodeText(link.ToString(), QrCode.Ecc.Medium).ToSvgString(2)
+            : null;
+    }
+
+    /// <summary>A device was paired or revoked; a pairing used the code shown, so it is hidden.</summary>
+    private void OnDevicesChanged() => _ = InvokeAsync(() =>
+    {
+        var paired = Pairing.Devices;
+        if (paired.Count > _devices.Count)
+            (_invitation, _qrSvg) = (null, null);
+        _devices = paired;
+        StateHasChanged();
+    });
+
+    private void Revoke(Guid id)
+    {
+        _removing = null;
+        Pairing.Revoke(id);
+    }
+
+    /// <summary>Splits the code in two halves for reading, e.g. "ABCD EFGH".</summary>
+    private static string Grouped(string code) => code.Length == 8 ? $"{code[..4]} {code[4..]}" : code;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Pairing.DevicesChanged -= OnDevicesChanged;
+        _timer?.Dispose();
+    }
+}

@@ -1,0 +1,142 @@
+@* Choose the ventilation unit: search the home network or enter its address. *@
+@implements IDisposable
+@inject IVentilationClient Client
+@{ _culture.Apply(); }
+
+<section class="@(Embedded ? "unit-setup" : "panel unit-setup")">
+    @if (!Embedded)
+    {
+        <h2>@T.SetupTitle</h2>
+        @if (_state?.Unit is { } unit)
+        {
+            <p>@T.CurrentUnit: <b>@unit.Article</b> <span class="muted">@unit.Host · @T.Software @unit.SoftwareVersion</span></p>
+        }
+    }
+
+    @if (_state is { UnitConfigurable: false })
+    {
+        <div class="hint">@(_state.Simulated ? T.SetupSimulator : T.ErrorConfigurationLocked)</div>
+    }
+    else
+    {
+        <p class="muted">@T.SetupIntro</p>
+        <div class="row">
+            <button class="btn" disabled="@_busy" @onclick="SearchAsync">@T.SearchNetwork</button>
+        </div>
+        @if (_searching)
+        {
+            <p class="muted">@T.Searching</p>
+        }
+        @if (_found is { } found)
+        {
+            @if (found.Count == 0)
+            {
+                <p class="muted">@T.NoneFound</p>
+            }
+            else
+            {
+                <table class="found">
+                    <tbody>
+                        @foreach (var candidate in found)
+                        {
+                            <tr>
+                                <td><b>@candidate.Article</b><small class="muted"> @T.Software @candidate.SoftwareVersion</small></td>
+                                <td>@candidate.Host</td>
+                                <td><button class="btn primary" disabled="@_busy" @onclick="() => ConfigureAsync(candidate.Host)">@T.Use</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+
+        <div class="form">
+            <label>
+                @T.Address
+                <input type="text" @bind="_host" @bind:event="oninput" placeholder="@T.AddressPlaceholder" autocapitalize="off" spellcheck="false" />
+            </label>
+        </div>
+        <button class="btn primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_host))" @onclick="() => ConfigureAsync(_host)">@T.Connect</button>
+    }
+
+    @if (_error is { } error)
+    {
+        <div class="hint error" role="alert">@error</div>
+    }
+    @if (_configured is { } configured)
+    {
+        <div class="hint success" role="status">@T.UnitInUse(configured.Article, configured.Host)</div>
+    }
+</section>
+
+@code {
+    /// <summary>Hide redundant headings and unit identity when hosted on the mobile unit page.</summary>
+    [Parameter]
+    public bool Embedded { get; set; }
+
+    /// <summary>Called after a unit was chosen.</summary>
+    [Parameter]
+    public EventCallback<UnitIdentity> OnConfigured { get; set; }
+
+    private ControllerState? _state;
+    private IReadOnlyList<UnitIdentity>? _found;
+    private UnitIdentity? _configured;
+    private string _host = "";
+    private string? _error;
+    private bool _busy;
+    private bool _searching;
+    private UiCulture _culture;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _culture = UiCulture.Capture();
+        _state = Client.State;
+        Client.StateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged(ControllerState state) => _ = InvokeAsync(() =>
+    {
+        _state = state;
+        StateHasChanged();
+    });
+
+    private async Task SearchAsync()
+    {
+        (_busy, _searching, _error, _found, _configured) = (true, true, null, null, null);
+        try
+        {
+            _found = await Client.DiscoverAsync();
+        }
+        catch (VentilationClientException ex)
+        {
+            _error = T.Error(ex.Code, ex.Message);
+        }
+        finally
+        {
+            (_busy, _searching) = (false, false);
+        }
+    }
+
+    private async Task ConfigureAsync(string host)
+    {
+        (_busy, _error, _configured) = (true, null, null);
+        try
+        {
+            _configured = await Client.ConfigureUnitAsync(host.Trim());
+            _found = null;
+            await OnConfigured.InvokeAsync(_configured);
+        }
+        catch (VentilationClientException ex)
+        {
+            _error = T.Error(ex.Code, ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => Client.StateChanged -= OnStateChanged;
+}

@@ -1,0 +1,136 @@
+@* Air flow through the heat exchanger with the four temperatures, the heat recovery efficiency and both fans turning at a
+   speed derived from their rpm. Two drawings: landscape for wide containers, portrait for phones; CSS shows one. *@
+
+<div class="airflow-box">
+    <svg class="airflow wide" viewBox="0 0 920 420" role="img" aria-label="@AriaLabel">
+        <text class="side" x="160" y="36">@T.Outside</text>
+        <text class="side" x="760" y="36">@T.House</text>
+
+        <rect class="exchanger" x="345" y="56" width="230" height="350" rx="16" />
+        <text class="caption" x="460" y="100">@T.HeatExchanger</text>
+
+        @* Fresh air is cold until it leaves the exchanger, used air is warm until it leaves it. *@
+        <line class="flow cold" x1="0" y1="190" x2="575" y2="190" />
+        <line class="flow warm" x1="575" y1="190" x2="920" y2="190" />
+        <polyline class="chevron cold" points="268,172 286,190 268,208" />
+        <polyline class="chevron warm" points="818,172 836,190 818,208" />
+        <line class="flow cold" x1="0" y1="320" x2="345" y2="320" />
+        <line class="flow warm" x1="345" y1="320" x2="920" y2="320" />
+        <polyline class="chevron warm" points="662,302 644,320 662,338" />
+        <polyline class="chevron cold" points="112,302 94,320 112,338" />
+
+        <rect class="core" x="400" y="180" width="120" height="150" rx="8" />
+        @for (var i = 0; i < 5; i++)
+        {
+            var y = 200 + i * 27;
+            <line class="fin" x1="414" y1="@y" x2="506" y2="@y" />
+        }
+
+        @if (Status.HeatRecoveryEfficiency is { } wideEfficiency)
+        {
+            <g>
+                <text class="efficiency" x="460" y="370">@Format.Percent(wideEfficiency)</text>
+                <text class="caption small" x="460" y="392">@T.Recovery</text>
+            </g>
+        }
+
+        <text class="caption" x="160" y="114">@T.OutdoorAir</text>
+        <text class="temp cold" x="160" y="156">@Format.Temperature(Temperatures.Outdoor)</text>
+        <text class="caption" x="760" y="114">@T.SupplyAir</text>
+        <text class="temp warm" x="760" y="156">@Format.Temperature(Temperatures.Supply)</text>
+        <text class="caption" x="160" y="364">@T.ExhaustAir</text>
+        <text class="temp cold" x="160" y="406">@Format.Temperature(Temperatures.Exhaust)</text>
+        <text class="caption" x="760" y="364">@T.ExtractAir</text>
+        <text class="temp warm" x="760" y="406">@Format.Temperature(Temperatures.Extract)</text>
+
+        @* The supply fan pushes fresh air into the house, the extract fan pushes used air outside. *@
+        @Fan(Status.Fans.SupplyRpm, "warm", 680, 190, 0, 50, "")
+        @Fan(Status.Fans.ExtractRpm, "cold", 240, 320, 0, -36, "")
+    </svg>
+
+    <svg class="airflow tall" viewBox="0 0 420 464" role="img" aria-label="@AriaLabel">
+        <text class="side" x="210" y="30">@T.House</text>
+        <text class="side" x="210" y="451">@T.Outside</text>
+
+        <rect class="exchanger" x="20" y="184" width="380" height="112" rx="16" />
+        <text class="caption" x="210" y="212">@T.HeatExchanger</text>
+
+        @* Fresh air rises on the left, used air falls on the right. *@
+        <line class="flow cold" x1="40" y1="464" x2="40" y2="184" />
+        <line class="flow warm" x1="40" y1="184" x2="40" y2="0" />
+        <polyline class="chevron cold" points="24,444 40,428 56,444" />
+        <polyline class="chevron warm" points="24,48 40,32 56,48" />
+        <line class="flow warm" x1="380" y1="0" x2="380" y2="296" />
+        <line class="flow cold" x1="380" y1="296" x2="380" y2="464" />
+        <polyline class="chevron warm" points="364,32 380,48 396,32" />
+        <polyline class="chevron cold" points="364,428 380,444 396,428" />
+
+        @{ var coreX = Status.HeatRecoveryEfficiency.HasValue ? 84 : 157; }
+        <rect class="core" x="@coreX" y="224" width="106" height="56" rx="8" />
+        @for (var i = 0; i < 5; i++)
+        {
+            var x = coreX + 21 + i * 16;
+            <line class="fin" x1="@x" y1="234" x2="@x" y2="270" />
+        }
+
+        @if (Status.HeatRecoveryEfficiency is { } tallEfficiency)
+        {
+            <g>
+                <text class="efficiency" x="275" y="253">@Format.Percent(tallEfficiency)</text>
+                <text class="caption small" x="275" y="275">@T.Recovery</text>
+            </g>
+        }
+
+        <text class="caption a-start" x="64" y="74">@T.SupplyAir</text>
+        <text class="temp narrow warm a-start" x="64" y="111">@Format.Temperature(Temperatures.Supply)</text>
+        <text class="caption a-end" x="356" y="74">@T.ExtractAir</text>
+        <text class="temp narrow warm a-end" x="356" y="111">@Format.Temperature(Temperatures.Extract)</text>
+        <text class="caption a-start" x="64" y="380">@T.OutdoorAir</text>
+        <text class="temp narrow cold a-start" x="64" y="416">@Format.Temperature(Temperatures.Outdoor)</text>
+        <text class="caption a-end" x="356" y="380">@T.ExhaustAir</text>
+        <text class="temp narrow cold a-end" x="356" y="416">@Format.Temperature(Temperatures.Exhaust)</text>
+
+        @Fan(Status.Fans.SupplyRpm, "warm", 40, 148, 36, 6, "a-start")
+        @Fan(Status.Fans.ExtractRpm, "cold", 380, 332, -36, 6, "a-end")
+    </svg>
+</div>
+
+@code {
+    /// <summary>The status to draw.</summary>
+    [Parameter, EditorRequired]
+    public VentilationStatus Status { get; set; } = null!;
+
+    private AirTemperatures Temperatures => Status.Temperatures;
+
+    /// <summary>One fan blade, drawn from the hub outwards; three rotated copies form the wheel.</summary>
+    private const string BladePath = "M0,-4 C6,-10 8,-18 2,-21 C-4,-18 -6,-10 0,-4 Z";
+
+    /// <summary>A fan wheel at a position with its rpm label at an offset; nothing when the unit reports no speed.</summary>
+    private RenderFragment Fan(int? rpm, string tone, int x, int y, int labelX, int labelY, string labelAnchor) => @<text>
+        @if (rpm is { } value)
+        {
+            <g class="fan @tone" transform="translate(@x @y)">
+                <circle r="24" />
+                <g class="blades" style="@Spin(value)">
+                    <circle class="pivot" r="22" /><path d="@BladePath" /><path d="@BladePath" transform="rotate(120)" /><path d="@BladePath" transform="rotate(240)" />
+                </g>
+                <text class="rpm @labelAnchor" x="@labelX" y="@labelY">@Format.Rpm(value)</text>
+            </g>
+        }
+    </text>;
+
+    /// <summary>
+    /// Rotation style for a fan wheel: faster fans turn faster (600 rpm ≈ one turn per second, slowed down for the eye);
+    /// a stopped fan does not turn.
+    /// </summary>
+    private static string Spin(int rpm) =>
+        rpm > 0 ? FormattableString.Invariant($"animation-duration: {Math.Clamp(600.0 / rpm, 0.2, 5):0.##}s") : "animation: none";
+
+    /// <summary>Screen reader summary of the diagram.</summary>
+    private string AriaLabel =>
+        $"{T.OutdoorAir} {Format.Temperature(Temperatures.Outdoor)}, {T.SupplyAir} {Format.Temperature(Temperatures.Supply)}, "
+        + $"{T.ExtractAir} {Format.Temperature(Temperatures.Extract)}, {T.ExhaustAir} {Format.Temperature(Temperatures.Exhaust)}"
+        + (Status.HeatRecoveryEfficiency is { } e ? $", {T.HeatRecovery} {Format.Percent(e)}" : "")
+        + (Status.Fans.SupplyRpm is { } s ? $", {T.SupplyFan} {Format.Rpm(s)}" : "")
+        + (Status.Fans.ExtractRpm is { } x ? $", {T.ExtractFan} {Format.Rpm(x)}" : "");
+}

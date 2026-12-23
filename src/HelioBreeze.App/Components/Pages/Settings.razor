@@ -1,0 +1,93 @@
+@page "/settings"
+@inject AppSession Session
+
+<h1>@T.Settings</h1>
+@if (Session.Connection is { } connection)
+{
+    <section class="app-section">
+        <h2>@T.ConnectionLabel</h2>
+        <form @onsubmit="() => SaveNameAsync(connection.DeviceId)" @onsubmit:preventDefault>
+            <label class="name-field">
+                @T.InstallationName
+                <input type="text" maxlength="@AppSession.InstallationNameLimit" autocomplete="off" placeholder="HelioBreeze"
+                       @bind="_name" @bind:event="oninput" disabled="@_saving" aria-describedby="settings-name-hint" />
+            </label>
+            <p class="subtitle" id="settings-name-hint">@T.InstallationNameHint</p>
+            @if (_savedName != _name.Trim())
+            {
+                <button class="btn primary pair-action" type="submit" disabled="@_saving">@T.Save</button>
+            }
+            @if (_nameError)
+            {
+                <p class="hint error" role="alert">@T.InstallationNameError</p>
+            }
+        </form>
+        <dl class="app-data">
+            <div class="data-row"><dt>@T.Server</dt><dd>@connection.Server.Authority</dd></div>
+            <div class="data-row"><dt>@T.LiveUpdates</dt><dd>@(Live ? T.LiveOn : T.ConnectionLost)</dd></div>
+        </dl>
+    </section>
+
+    <section class="app-section">
+        <h2>@T.Pairing</h2>
+        <dl class="pair-identity">
+            <div class="device-name"><dt>@T.NameOnServer</dt><dd>@connection.DeviceName</dd></div>
+            <div><dt>@T.DeviceId</dt><dd><code>@Format.DeviceId(connection.DeviceId)</code></dd></div>
+            <div><dt>@T.PairedAt</dt><dd>@(connection.PairedAt is { } at ? Format.DateTime(at) : T.UnknownPairingDate)</dd></div>
+        </dl>
+        <p class="subtitle">@T.PairingIdentityHint</p>
+        <details class="disclosure">
+            <summary>@T.Unpair</summary>
+            <p class="subtitle">@T.UnpairQuestion</p>
+            <button class="btn danger pair-action" disabled="@(_unpairing || _saving)" @onclick="UnpairAsync">@T.Confirm</button>
+        </details>
+    </section>
+
+    <section class="app-section">
+        <h2>@T.AboutApp</h2>
+        <dl class="app-data">
+            <div class="data-row"><dt>@T.Version</dt><dd>@AppInfo.Current.VersionString</dd></div>
+        </dl>
+        <p class="subtitle">@T.IndependenceNotice</p>
+    </section>
+}
+
+@code {
+    [CascadingParameter(Name = "AppLive")]
+    public bool Live { get; set; }
+
+    private string _name = "";
+    private string _savedName = "";
+    private bool _saving;
+    private bool _nameError;
+    private bool _unpairing;
+
+    protected override void OnInitialized() => _name = _savedName = Session.Connection?.InstallationName ?? "";
+
+    private async Task SaveNameAsync(Guid deviceId)
+    {
+        if (_saving || _unpairing || _savedName == _name.Trim())
+            return;
+
+        (_saving, _nameError) = (true, false);
+        try
+        {
+            await Session.RenameInstallationAsync(deviceId, _name);
+            _savedName = _name = _name.Trim();
+        }
+        catch (Exception ex) when (ex is VentilationClientException or InvalidOperationException or System.Security.SecurityException)
+        {
+            _nameError = true;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task UnpairAsync()
+    {
+        _unpairing = true;
+        await Session.UnpairAsync();
+    }
+}

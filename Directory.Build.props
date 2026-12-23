@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Every public/protected member must carry XML docs; CS1591 fails the build otherwise. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Version of the next release. Release builds override it with the git tag. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+  </PropertyGroup>
+</Project>

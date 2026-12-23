@@ -1,0 +1,15 @@
+@page "/"
+@page "/control"
+@page "/unit"
+
+<app-pager>
+    <VentilationDashboard AirflowLab="true" Live="Live" />
+    <section aria-label="@T.Unit">
+        <div class="content"><UnitPage /></div>
+    </section>
+</app-pager>
+
+@code {
+    [CascadingParameter(Name = "AppLive")]
+    public bool Live { get; set; }
+}

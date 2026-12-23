@@ -1,0 +1,259 @@
+@* The main page: connection, alerts, air flow, fan level, programs, filter and further values. *@
+@implements IDisposable
+@inject IVentilationClient Client
+@inject TimeProvider Time
+@{ _culture.Apply(); }
+
+@if (AirflowLab)
+{
+    <section class="lab-overview" aria-label="@T.Overview">
+        <div class="content">@Dashboard(false)</div>
+    </section>
+    <section class="lab-control-page" aria-label="@T.Controls">
+        <div class="content">@Dashboard(true)</div>
+    </section>
+}
+else
+{
+    @Dashboard(false)
+}
+
+@code {
+    private RenderFragment Dashboard(bool controlsOnly) => @<text>
+        @if (_state is not { } state)
+        {
+            <div class="placeholder">@T.Loading</div>
+        }
+        else if (state.Connection == ConnectionState.NotConfigured)
+        {
+            @if (AirflowLab)
+            {
+                <a href="unit">@T.SetupTitle</a>
+            }
+            else
+            {
+                <UnitSetup />
+            }
+        }
+        else
+        {
+            var now = Time.GetUtcNow();
+            var showControls = !AirflowLab || controlsOnly;
+            @if (AirflowLab)
+            {
+                <h1>@(controlsOnly ? T.Controls : state.Unit?.Article ?? T.Overview)</h1>
+                @if (controlsOnly && !Live)
+                {
+                    <p class="hint error">@T.ConnectionLost</p>
+                }
+            }
+            else if (state.Unit is { } unit)
+            {
+                <header class="dashboard-title">
+                    <h1>@unit.Article</h1>
+                    <span class="muted small">@T.Software @unit.SoftwareVersion</span>
+                </header>
+            }
+            @if (!AirflowLab || state.Simulated || (Live && (state.Connection != ConnectionState.Online || Format.IsStale(state, now))))
+            {
+                <div class="statusbar">
+                    @if (!AirflowLab || (Live && state.Connection != ConnectionState.Online))
+                    {
+                        <span class="pill @ConnectionTone(state.Connection)"><span class="dot"></span>@T.Connection(state.Connection)</span>
+                    }
+                    @if (state.Simulated)
+                    {
+                        <span class="pill p-plan">@T.Demo</span>
+                    }
+                    @if ((!AirflowLab || Live) && state.Status is { } read)
+                    {
+                        <span class="muted small">@T.UpdatedAgo(Format.Ago(read.ReadAt, now))</span>
+                        @if (Format.IsStale(state, now))
+                        {
+                            <span class="pill p-warn">@T.Stale</span>
+                        }
+                    }
+                </div>
+            }
+
+            @if ((!AirflowLab || Live) && state is { Connection: ConnectionState.Offline, LastError: { } lastError })
+            {
+                <div class="hint error" role="alert">@T.Error(lastError.Kind, lastError.Message)</div>
+            }
+            @if (showControls && _busy)
+            {
+                <div class="hint" role="status">@T.Sending</div>
+            }
+            else if (showControls && _notice is { } notice)
+            {
+                <div class="hint @notice.Tone notice" role="status">
+                    <span>@notice.Text</span>
+                    <button class="close" aria-label="@T.Close" @onclick="() => _notice = null">×</button>
+                </div>
+            }
+
+            @if (state.Status is not { } status)
+            {
+                <div class="placeholder">@T.Connecting</div>
+            }
+            else
+            {
+                var unavailable = AirflowLab && !CanControl(state, now);
+                @if (AirflowLab && !controlsOnly)
+                {
+                    @if (status.Filter.ChangeDue)
+                    {
+                        <a class="lab-filter-due" href="control">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.4V18l-3.6 1.6v-7.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+                            <span><strong>@T.FilterChangeDue</strong><small>@T.FilterDueHint</small></span>
+                            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        </a>
+                    }
+                    <AirflowLabDiagram Status="status" Stale="unavailable" Notice="@(Live ? null : T.ConnectionLost)" />
+                    <TodaySchedule Automatic="@(status.Mode == OperatingMode.Automatic)" Compact="true" />
+                }
+                else if (!AirflowLab)
+                {
+                    @if (status.Alerts.Count > 0)
+                    {
+                        <section class="panel alerts" aria-label="@T.Alerts">
+                            <ul>
+                                @foreach (var alert in status.Alerts)
+                                {
+                                    <li class="@AlertTone(alert.Severity)">@T.Alert(alert)</li>
+                                }
+                            </ul>
+                        </section>
+                    }
+                    <section class="panel airflow-panel">
+                        <AirflowDiagram Status="status" />
+                    </section>
+                }
+
+                @if (showControls)
+                {
+                    <div class="@(AirflowLab ? "lab-controls" : "grid2")">
+                        <FanControl Status="status" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" Compact="AirflowLab" />
+                        @if (AirflowLab)
+                        {
+                            <section class="lab-programs">
+                                <ProgramControl Program="ProgramKind.Party" State="status.Party" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" Compact="true" />
+                                <ProgramControl Program="ProgramKind.Quiet" State="status.Quiet" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" Compact="true" />
+                            </section>
+                        }
+                        else
+                        {
+                            <ProgramControl Program="ProgramKind.Party" State="status.Party" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" />
+                            <ProgramControl Program="ProgramKind.Quiet" State="status.Quiet" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" />
+                        }
+                        <FilterControl Filter="status.Filter" Busy="@(_busy || unavailable)" Execute="ExecuteAsync" Compact="AirflowLab" />
+                        @if (!AirflowLab)
+                        {
+                            <TodaySchedule Automatic="@(status.Mode == OperatingMode.Automatic)" />
+                            <UnitDetails Status="status" />
+                        }
+                    </div>
+                }
+            }
+        }
+    </text>;
+
+    /// <summary>Use the mobile Airflow Lab overview instead of the shared web layout.</summary>
+    [Parameter]
+    public bool AirflowLab { get; set; }
+
+    /// <summary>Whether the app receives live updates from the server.</summary>
+    [Parameter]
+    public bool Live { get; set; } = true;
+
+    /// <summary>How long a success message stays.</summary>
+    private static readonly TimeSpan NoticeLifetime = TimeSpan.FromSeconds(5);
+
+    private ControllerState? _state;
+    private Notice? _notice;
+    private bool _busy;
+    private ITimer? _ageTimer;
+    private UiCulture _culture;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        _culture = UiCulture.Capture();
+        _state = Client.State;
+        Client.StateChanged += OnStateChanged;
+        _ageTimer = Time.CreateTimer(_ => _ = InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private void OnStateChanged(ControllerState state) => _ = InvokeAsync(() =>
+    {
+        _state = state;
+        StateHasChanged();
+    });
+
+    /// <summary>Runs a command, keeping the controls disabled meanwhile, and shows its outcome.</summary>
+    private async Task ExecuteAsync(VentilationCommand command)
+    {
+        if (_busy || (AirflowLab && (_state is not { } state || !CanControl(state, Time.GetUtcNow()))))
+            return;
+        (_busy, _notice) = (true, null);
+        StateHasChanged();
+        try
+        {
+            var outcome = await Client.ExecuteAsync(command);
+            _notice = new Notice(outcome.Verification == CommandVerification.Confirmed ? "success" : "warn", T.Outcome(outcome));
+        }
+        catch (VentilationClientException ex)
+        {
+            _notice = new Notice("error", T.Error(ex.Code, ex.Message));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (_notice is { Tone: "success" } done)
+            _ = ClearLaterAsync(done);
+    }
+
+    private bool CanControl(ControllerState state, DateTimeOffset now) =>
+        Live && state.Connection == ConnectionState.Online && !Format.IsStale(state, now);
+
+    private async Task ClearLaterAsync(Notice notice)
+    {
+        await Task.Delay(NoticeLifetime, Time);
+        await InvokeAsync(() =>
+        {
+            if (ReferenceEquals(_notice, notice))
+            {
+                _notice = null;
+                StateHasChanged();
+            }
+        });
+    }
+
+    private static string ConnectionTone(ConnectionState state) => state switch
+    {
+        ConnectionState.Online => "p-ok",
+        ConnectionState.Offline => "p-err",
+        _ => "p-off",
+    };
+
+    private static string AlertTone(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Error => "t-err",
+        AlertSeverity.Warning => "t-warn",
+        _ => "t-info",
+    };
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Client.StateChanged -= OnStateChanged;
+        _ageTimer?.Dispose();
+    }
+
+    /// <summary>Result of the last command.</summary>
+    /// <param name="Tone">CSS class: success, warn or error.</param>
+    /// <param name="Text">Message.</param>
+    private sealed record Notice(string Tone, string Text);
+}

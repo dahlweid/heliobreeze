@@ -1,0 +1,94 @@
+<figure class="lab-flow @(Stale ? "is-stale" : "")" aria-label="@T.Airflow">
+    <div class="lab-flow-head">
+        <span>@T.Outside</span>
+        @if (Notice is { } notice)
+        {
+            <span class="lab-flow-notice" role="status">@notice</span>
+        }
+        <span>@T.House</span>
+    </div>
+    <svg class="lab-circuit" viewBox="0 -22 340 208" aria-hidden="true">
+        <defs>
+            <pattern id="lab-grid" width="14" height="14" patternUnits="userSpaceOnUse">
+                <path d="M14 0H0V14" fill="none" stroke="var(--border)" stroke-width=".55" />
+            </pattern>
+        </defs>
+        <rect x="0" y="-22" width="340" height="208" fill="url(#lab-grid)" opacity=".55" />
+        @Course("lab-cold", "M16 34h78q12 0 12 12v10q0 12 12 12h6", "m62 29 6 5-6 5", 16, 34, "3.3s", Status.Fans.SupplyRpm)
+        @Course("lab-warm", "M216 68h6q12 0 12-12V46q0-12 12-12h78", "m272 29 6 5-6 5", 324, 34, "3s", Status.Fans.SupplyRpm)
+        @Course("lab-warm", "M324 128h-78q-12 0-12-10t-12-10h-6", "m278 123-6 5 6 5", 324, 128, "3.5s", Status.Fans.ExtractRpm)
+        @Course("lab-cold", "M124 108h-6q-12 0-12 10t-12 10H16", "m68 123-6 5 6 5", 16, 128, "3.1s", Status.Fans.ExtractRpm)
+        <image href="_content/HelioBreeze.UI/kwl-front.svg" x="118" y="29" width="106" height="118" />
+        @Port("lab-cold", "start", 12, 0, T.OutdoorAir, Status.Temperatures.Outdoor)
+        @Port("lab-warm", "end", 328, 0, T.SupplyAir, Status.Temperatures.Supply)
+        @Port("lab-cold", "start", 12, 150, T.ExhaustAir, Status.Temperatures.Exhaust)
+        @Port("lab-warm", "end", 328, 150, T.ExtractAir, Status.Temperatures.Extract)
+    </svg>
+    <dl class="lab-sr-only">
+        <div><dt>@T.OutdoorAir</dt><dd>@Format.Temperature(Status.Temperatures.Outdoor)</dd></div>
+        <div><dt>@T.SupplyAir</dt><dd>@Format.Temperature(Status.Temperatures.Supply)</dd></div>
+        <div><dt>@T.ExhaustAir</dt><dd>@Format.Temperature(Status.Temperatures.Exhaust)</dd></div>
+        <div><dt>@T.ExtractAir</dt><dd>@Format.Temperature(Status.Temperatures.Extract)</dd></div>
+    </dl>
+    <div class="lab-fans">
+        @Fan("lab-cold", T.ExtractFan, Status.Fans.ExtractRpm)
+        @Fan("lab-warm", T.SupplyFan, Status.Fans.SupplyRpm)
+    </div>
+    <dl class="lab-readings">
+        <div><dt>@T.HeatRecovery</dt><dd>@Format.Percent(Status.HeatRecoveryEfficiency)</dd></div>
+        @foreach (var sensor in Status.Sensors.Where(s => s.Kind == SensorKind.Humidity))
+        {
+            <div><dt>@(HumidityCount == 1 ? T.Humidity : $"{T.Humidity} {sensor.Index}")</dt><dd>@Format.Sensor(sensor)</dd></div>
+        }
+    </dl>
+</figure>
+
+@code {
+    /// <summary>The reported readings, including cached values when stale.</summary>
+    [Parameter, EditorRequired]
+    public VentilationStatus Status { get; set; } = null!;
+
+    /// <summary>Muted flow colors with no animation.</summary>
+    [Parameter]
+    public bool Stale { get; set; }
+
+    /// <summary>Short status shown in the diagram's head, e.g. while the connection is interrupted.</summary>
+    [Parameter]
+    public string? Notice { get; set; }
+
+    private int HumidityCount => Status.Sensors.Count(s => s.Kind == SensorKind.Humidity);
+
+    private RenderFragment Course(string tone, string path, string arrow, int x, int y, string duration, int? rpm) => @<g class="@tone">
+        <path class="lab-track" d="@path" />
+        <path class="lab-direction" d="@path" />
+        <path class="lab-direction" d="@arrow" />
+        <circle class="lab-endpoint" cx="@x" cy="@y" r="4" />
+        @if (!Stale && (rpm > 0 || (rpm is null && Status.FanLevel > 0)))
+        {
+            <circle class="lab-particle" r="2.7">
+                <animateMotion dur="@duration" repeatCount="indefinite" path="@path" />
+            </circle>
+        }
+    </g>;
+
+    private static RenderFragment Port(string tone, string anchor, int x, int y, string label, double? temperature) => @<g class="lab-port @tone" text-anchor="@anchor">
+        <text class="lab-label" x="@x" y="@y">@label</text>
+        <text class="lab-value" x="@x" y="@(y + 23)">@Format.Temperature(temperature)</text>
+    </g>;
+
+    private RenderFragment Fan(string tone, string label, int? rpm) => @<div class="lab-fan @tone">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55" />
+            <g class="@(!Stale && rpm > 0 ? "lab-spin" : null)" style="@SpinDuration(rpm)">
+                <path d="M12 12C10 8 10.5 3.5 13.5 3.2c2.6-.2 2.6 4.6-1.5 8.8z" />
+                <path d="M12 12C10 8 10.5 3.5 13.5 3.2c2.6-.2 2.6 4.6-1.5 8.8z" transform="rotate(120 12 12)" />
+                <path d="M12 12C10 8 10.5 3.5 13.5 3.2c2.6-.2 2.6 4.6-1.5 8.8z" transform="rotate(240 12 12)" />
+            </g>
+            <circle cx="12" cy="12" r="2" fill="var(--panel2)" stroke="currentColor" stroke-width="1.2" />
+        </svg>
+        <div><small>@label</small><strong>@Format.Rpm(rpm)</strong></div>
+    </div>;
+
+    private static string? SpinDuration(int? rpm) =>
+        rpm is > 0 and var speed ? FormattableString.Invariant($"--spin: {Math.Clamp(600.0 / speed, 0.2, 5):0.##}s") : null;
+}

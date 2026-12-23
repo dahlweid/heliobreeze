@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore HelioBreeze.slnx
+
+      # Warnings are errors, so this also enforces the XML documentation on public members.
+      - name: Build
+        run: dotnet build HelioBreeze.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test HelioBreeze.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: '**/results.trx'
+
+  # The MAUI app is not part of HelioBreeze.slnx (it needs the Android workload), so it is built here.
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Install Android SDK packages
+        run: dotnet build src/HelioBreeze.App -f net10.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME
+
+      - name: Collect Android dependency notices
+        run: |
+          dotnet restore src/HelioBreeze.App -p:Configuration=Release -p:AndroidSdkDirectory=$ANDROID_HOME
+          dotnet run --file tools/notices/Generate.cs -- src/HelioBreeze.App/obj/project.assets.json src/HelioBreeze.App/obj/THIRD-PARTY-NOTICES.txt
+
+      - name: Build APK
+        run: dotnet publish src/HelioBreeze.App -f net10.0-android -c Release -p:AndroidSdkDirectory=$ANDROID_HOME -o apk
+
+      - name: Verify packaged notices
+        run: |
+          unzip -p apk/de.dahlweid.heliobreeze-Signed.apk assets/THIRD-PARTY-NOTICES.txt > "$RUNNER_TEMP/packaged-notices.txt"
+          cmp src/HelioBreeze.App/obj/THIRD-PARTY-NOTICES.txt "$RUNNER_TEMP/packaged-notices.txt"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: apk/*-Signed.apk
+
+  # release.yml builds and pushes the image. This job keeps the Dockerfile and the container start-up validated on every
+  # change instead of only at release time.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Pulling the base images from mcr.microsoft.com fails intermittently; retry so a registry hiccup is not reported
+      # as a code failure.
+      - name: Build Docker image
+        run: |
+          for attempt in 1 2 3; do
+            if docker build -t heliobreeze:ci .; then
+              exit 0
+            fi
+            echo "docker build failed (attempt $attempt), retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      # Starts the container with the simulator and checks that each port serves only its own endpoints.
+      - name: Smoke test container
+        run: |
+          docker run -d --name controller -p 8080:8080 -p 8081:8081 -e Controller__Simulator=true heliobreeze:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/openapi/v1.json | grep -q SetFanLevel
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/state)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = 404
+          curl -fsS http://localhost:8081/ -o ui.html
+          css=$(grep -o '_content/HelioBreeze.UI/heliobreeze[^"]*\.css' ui.html)
+          curl -fsS "http://localhost:8081/$css" | grep -q airflow
+          docker exec controller test -w /app/data
+          docker exec controller test -s /app/THIRD-PARTY-NOTICES.txt
+
+      - name: Container logs
+        if: always()
+        run: docker logs controller || true

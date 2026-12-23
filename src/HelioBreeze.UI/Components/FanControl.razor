@@ -1,0 +1,64 @@
+@* Fan level 0-4 and automatic mode. *@
+
+<section class="@(Compact ? "lab-fan-control" : "panel fan-control")">
+    @if (Compact)
+    {
+        <div class="lab-control-head">
+            <h2>@T.Ventilation</h2>
+            <button type="button" class="btn mode-button @(IsAutomatic ? "is-auto" : "")"
+                    aria-pressed="@IsAutomatic" aria-label="@T.Automatic" disabled="@Busy"
+                    @onclick="() => Execute(new SetAutomaticMode())">@T.Automatic</button>
+        </div>
+    }
+    else
+    {
+        <h2>@T.FanLevel</h2>
+    }
+    <div class="level-now">
+        <b>@(Status.FanLevel == 0 ? T.FansOff : T.Level(Status.FanLevel))</b>
+        <span class="muted">@Format.Percent(Status.FanPercent)</span>
+        <span class="spacer"></span>
+        @if (!Compact || !IsAutomatic)
+        {
+            <span class="pill @(IsAutomatic ? "p-ok" : "p-off")">@(IsAutomatic ? T.Automatic : T.Manual)</span>
+        }
+    </div>
+    <div class="segmented" role="group" aria-label="@T.FanLevel">
+        @for (var level = 0; level <= VentilationLimits.MaxFanLevel; level++)
+        {
+            var value = level;
+            var selected = !IsAutomatic && value == Status.FanLevel;
+            <button class="seg @(selected ? "on" : value == Status.FanLevel ? "current" : "")" aria-pressed="@selected"
+                    disabled="@Busy" title="@(value == 0 ? T.FansOff : T.Level(value))" @onclick="() => Execute(new SetFanLevel(value))">@value</button>
+        }
+        @if (!Compact)
+        {
+            <button class="seg auto @(IsAutomatic ? "on" : "")" aria-pressed="@IsAutomatic" disabled="@Busy"
+                    @onclick="() => Execute(new SetAutomaticMode())">@T.Automatic</button>
+        }
+    </div>
+    @if (IsAutomatic)
+    {
+        <p class="muted small">@T.AutomaticHint</p>
+    }
+</section>
+
+@code {
+    /// <summary>The current status.</summary>
+    [Parameter, EditorRequired]
+    public VentilationStatus Status { get; set; } = null!;
+
+    /// <summary>Whether a command is running; disables the buttons.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Show the mode control separately from the five manual levels.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Runs a command and shows its outcome.</summary>
+    [Parameter, EditorRequired]
+    public Func<VentilationCommand, Task> Execute { get; set; } = null!;
+
+    private bool IsAutomatic => Status.Mode == OperatingMode.Automatic;
+}

@@ -1,0 +1,114 @@
+@* Days until the next filter change, confirming a change and the change interval. *@
+
+@if (Compact)
+{
+    <details class="lab-filter disclosure">
+        <summary><b>@T.Filter</b><span class="@Tone">@(Filter.ChangeDue ? T.FilterChangeDue : Filter.RemainingDays.HasValue ? $"{DaysText} {T.Days}" : Format.Missing)</span></summary>
+        <div class="stack">
+            @ConfirmChange
+            @Interval
+        </div>
+    </details>
+}
+else
+{
+    <section class="panel filter-control">
+        <h2>@(Filter.ChangeDue ? T.FilterChangeDue : T.FilterChangeTitle)</h2>
+        <div class="filtergauge @Tone">
+            <svg viewBox="0 0 132 132" aria-hidden="true">
+                <circle class="track" cx="66" cy="66" r="52" />
+                <circle class="arc" cx="66" cy="66" r="52" stroke-dasharray="@Dash" transform="rotate(-90 66 66)" />
+                <text class="days" x="66" y="72">@DaysText</text>
+                <text class="unit" x="66" y="94">@T.Days</text>
+            </svg>
+            @Interval
+        </div>
+        <div class="filter-confirm">
+            @ConfirmChange
+        </div>
+    </section>
+}
+
+@code {
+    private RenderFragment ConfirmChange => @<text>
+        @if (_confirming)
+        {
+            <p>@T.FilterChangedQuestion</p>
+            <div class="row">
+                <button class="btn primary" disabled="@Busy" @onclick="ConfirmAsync">@T.Confirm</button>
+                <button class="btn" @onclick="() => _confirming = false">@T.Cancel</button>
+            </div>
+        }
+        else
+        {
+            <button class="btn @(Filter.ChangeDue || !Compact ? "primary" : "")" disabled="@Busy" @onclick="() => _confirming = true">@T.FilterChanged</button>
+        }
+    </text>;
+
+    private RenderFragment Interval => @<div class="row">
+        <label for="filter-interval">@T.FilterInterval</label>
+        <select id="filter-interval" @bind="_months" disabled="@Busy">
+            @for (var months = VentilationLimits.MinFilterIntervalMonths; months <= VentilationLimits.MaxFilterIntervalMonths; months++)
+            {
+                <option value="@months">@T.Months(months)</option>
+            }
+        </select>
+        @if (_months != Filter.IntervalMonths)
+        {
+            <button class="btn primary" disabled="@Busy" @onclick="() => Execute(new SetFilterInterval(_months))">@T.Save</button>
+        }
+    </div>;
+
+    /// <summary>The filter state.</summary>
+    [Parameter, EditorRequired]
+    public FilterState Filter { get; set; } = null!;
+
+    /// <summary>Whether a command is running; disables the buttons.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Show filter maintenance in a disclosure instead of a gauge.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Runs a command and shows its outcome.</summary>
+    [Parameter, EditorRequired]
+    public Func<VentilationCommand, Task> Execute { get; set; } = null!;
+
+    /// <summary>Circumference of the gauge circle.</summary>
+    private static readonly double Circumference = 2 * Math.PI * 52;
+
+    private bool _confirming;
+    private int _months = VentilationLimits.MaxFilterIntervalMonths;
+
+    /// <summary>The interval last reported by the unit; the selection follows it unless the user changed it since.</summary>
+    private int? _reportedMonths;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (Filter.IntervalMonths != _reportedMonths)
+        {
+            _reportedMonths = Filter.IntervalMonths;
+            if (Filter.IntervalMonths is { } months)
+                _months = Math.Clamp(months, VentilationLimits.MinFilterIntervalMonths, VentilationLimits.MaxFilterIntervalMonths);
+        }
+    }
+
+    private async Task ConfirmAsync()
+    {
+        _confirming = false;
+        await Execute(new ConfirmFilterChange());
+    }
+
+    private string DaysText => Filter.RemainingDays is { } days ? Math.Floor(days).ToString("0", System.Globalization.CultureInfo.CurrentCulture) : Format.Missing;
+
+    /// <summary>Share of the interval that is left, 0-1.</summary>
+    private double Share => Filter is { RemainingDays: { } days, IntervalMonths: > 0 and var months }
+        ? Math.Clamp(days / (months * 30.44), 0, 1)
+        : 0;
+
+    private string Dash => FormattableString.Invariant($"{Share * Circumference:0.#} {Circumference:0.#}");
+
+    private string Tone => Filter.ChangeDue || Filter.RemainingDays <= 0 ? "t-err" : Filter.RemainingDays < 14 ? "t-warn" : "t-ok";
+}

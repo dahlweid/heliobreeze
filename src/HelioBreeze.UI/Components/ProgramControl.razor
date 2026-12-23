@@ -1,0 +1,93 @@
+@* Start or stop the party or quiet program with a preset duration. *@
+
+@if (Compact)
+{
+    <details class="lab-program @(State.Active ? "active" : "")" open="@State.Active">
+        <summary>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+                <path d="@(Program == ProgramKind.Party ? "m13 2-9 12h7l-1 8 10-12h-8z" : "M20 15.2A8.6 8.6 0 0 1 8.8 4 8.6 8.6 0 1 0 20 15.2z")" />
+            </svg>
+            <span>
+                <b>@Name</b>
+                @if (State.Active)
+                {
+                    <small>@ProgramStatus</small>
+                }
+            </span>
+        </summary>
+        <div class="lab-program-body">
+            <p class="muted small">@Hint</p>
+            @Controls
+        </div>
+    </details>
+}
+else
+{
+    <section class="panel program @(State.Active ? "active" : "")" aria-label="@Name">
+        <div class="program-head">
+            <b>@Name</b>
+            <span class="muted small">@Hint</span>
+            <span class="spacer"></span>
+            <span class="pill @(State.Active ? "p-ok" : "p-off")">@ProgramStatus</span>
+        </div>
+        @Controls
+    </section>
+}
+
+@code {
+    private string Name => Program == ProgramKind.Party ? T.Party : T.Quiet;
+    private string Hint => Program == ProgramKind.Party ? T.PartyHint : T.QuietHint;
+    private string ProgramStatus => !State.Active ? T.ProgramOff
+        : State.RemainingMinutes is { } left ? T.MinutesLeft(left) : T.ProgramOn;
+
+    private RenderFragment Controls => @<text>
+        @if (!State.Active)
+        {
+            <div class="chips" role="group" aria-label="@T.Duration">
+                @foreach (var minutes in VentilationLimits.ProgramPresetMinutes)
+                {
+                    var value = minutes;
+                    <button class="chip @(value == _minutes ? "on" : "")" aria-pressed="@(value == _minutes)" disabled="@Busy"
+                            @onclick="() => _minutes = value">@Format.Duration(value)</button>
+                }
+            </div>
+        }
+        <div class="row actions">
+            @if (State.FanLevel is { } level)
+            {
+                <span class="muted small">@T.Level(level)</span>
+            }
+            <span class="spacer"></span>
+            @if (State.Active)
+            {
+                <button class="btn" disabled="@Busy" @onclick="() => Execute(new StopProgram(Program))">@T.Stop</button>
+            }
+            else
+            {
+                <button class="btn primary" disabled="@Busy" @onclick="() => Execute(new StartProgram(Program, _minutes))">@T.Start</button>
+            }
+        </div>
+    </text>;
+
+    /// <summary>Which program.</summary>
+    [Parameter, EditorRequired]
+    public ProgramKind Program { get; set; }
+
+    /// <summary>The program's current state.</summary>
+    [Parameter, EditorRequired]
+    public TimedProgramState State { get; set; } = null!;
+
+    /// <summary>Whether a command is running; disables the buttons.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Use a disclosure on phones while keeping the same duration and start/stop controls.</summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Runs a command and shows its outcome.</summary>
+    [Parameter, EditorRequired]
+    public Func<VentilationCommand, Task> Execute { get; set; } = null!;
+
+    private int _minutes = VentilationLimits.DefaultProgramMinutes;
+}

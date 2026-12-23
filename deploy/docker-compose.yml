@@ -1,0 +1,69 @@
+# HelioBreeze controller + optional Cloudflare tunnel. See docs/deployment.md.
+#
+# Works standalone (`docker compose up -d` next to a .env file) and as an `include:` of a larger compose project. Each
+# GitHub release ships this file as the asset `docker-compose.yml`, with CONTROLLER_IMAGE defaulting to that release.
+#
+# Only one controller may talk to the unit: fixed names prevent a second HelioBreeze instance, but not an older release.
+# Port 8080 (API) is not published: cloudflared and services on the `heliobreeze-api` network reach it as
+# http://heliobreeze-controller:8080. Port 8081 (web UI, no login) is published to the home network only.
+services:
+  controller:
+    image: ${CONTROLLER_IMAGE:-ghcr.io/dahlweid/heliobreeze:latest}
+    container_name: heliobreeze-controller
+    restart: unless-stopped
+    ports:
+      # Never bind to all interfaces and never forward this port in the router: the web UI has no login.
+      - "${LAN_BIND:?set LAN_BIND to the NAS's LAN IP (e.g. 192.168.50.10)}:${UI_PORT:-8081}:8081"
+    environment:
+      # Use your tunnel URL for pairing QR codes. Leave unset or empty when no tunnel is configured.
+      Controller__PublicUrl: ${PUBLIC_URL:-}
+      # The network search derives the home subnet from the NAS's LAN address (the container cannot see it).
+      Controller__HostAddress: ${LAN_BIND}
+      # Optional: comma-separated subnets to search instead, e.g. an IoT VLAN "192.168.60.0/24".
+      Controller__DiscoverySubnets: ${DISCOVERY_SUBNETS:-}
+      # Legacy deployments only: fallback until an address is saved in the web UI or app.
+      Controller__UnitHost: ${HELIOBREEZE_HOST:-}
+      Controller__PollInterval: ${POLL_INTERVAL:-00:01:00}
+      Controller__ScheduleMaxAge: ${HELIOBREEZE_SCHEDULE_MAX_AGE:-00:15:00}
+      # true runs a simulated unit, e.g. to try the app before connecting the real one.
+      Controller__Simulator: ${SIMULATOR:-false}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - controller-data:/app/data
+    networks:
+      # Web UI port and cloudflared.
+      default:
+      # Other local API clients (e.g. the home MCP server) join this network; it has no internet access.
+      heliobreeze-api:
+        aliases: [heliobreeze-controller]
+    healthcheck:
+      # The image has no curl; bash's /dev/tcp does the request.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cloudflared:
+    # Optional: starts only with COMPOSE_PROFILES=app-tunnel (or --profile app-tunnel) and a tunnel token.
+    profiles: [app-tunnel]
+    # Pin a release for reproducible updates: https://github.com/cloudflare/cloudflared/releases
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-latest}
+    container_name: heliobreeze-cloudflared
+    restart: unless-stopped
+    depends_on:
+      - controller
+    command: tunnel --no-autoupdate run
+    environment:
+      # Token of a remotely-managed tunnel. Its public hostname must point to http://controller:8080 – never to port 8081.
+      # Not required here so that `docker compose config` works while the tunnel is off.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+networks:
+  heliobreeze-api:
+    name: heliobreeze-api
+    internal: true
+
+volumes:
+  controller-data:
+    # Fixed name, so the unit selection and paired devices survive moving the file into another compose project.
+    name: heliobreeze_controller-data

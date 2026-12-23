@@ -1,0 +1,161 @@
+@* Pairing: scan the QR code from the web UI, open its link from outside, or enter server address and code by hand. *@
+@implements IDisposable
+@inject AppSession Session
+
+<h1>@T.PairAppTitle</h1>
+<p class="subtitle">@T.PairAppIntro</p>
+<p class="subtitle">@T.IndependenceNotice</p>
+<div class="pair-figure"><AppIcon Name="scan" /></div>
+
+<label class="name-field">
+    @T.InstallationName
+    <input type="text" maxlength="@AppSession.InstallationNameLimit" autocomplete="off" disabled="@_busy"
+           placeholder="HelioBreeze" @bind="_name" @bind:event="oninput" aria-describedby="pair-name-hint" />
+</label>
+<p class="subtitle" id="pair-name-hint">@T.InstallationNameHint</p>
+
+@if (_link is { } link)
+{
+    <p class="data-row"><span>@T.Server</span><strong>@link.Server.Authority</strong></p>
+    <button class="btn primary full" disabled="@_busy" @onclick="() => PairAsync(link.Server, link.Code)">@T.Pair</button>
+}
+else
+{
+    <button class="btn primary full pair-action" disabled="@_busy" @onclick="ScanAsync">@T.ScanQr</button>
+}
+<details class="disclosure">
+    <summary>@T.EnterManually</summary>
+    <form class="stack" @onsubmit="PairManuallyAsync" @onsubmit:preventDefault>
+        <label class="name-field">
+            @T.ServerAddress
+            <input type="url" required @bind="_server" @bind:event="oninput" placeholder="https://"
+                   disabled="@_busy" autocapitalize="off" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="name-field">
+            @T.PairingCode
+            <input type="text" required @bind="_code" @bind:event="oninput" placeholder="ABCD 2345"
+                   disabled="@_busy" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+        </label>
+        <button class="btn full" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_server) || string.IsNullOrWhiteSpace(_code))">@T.Pair</button>
+    </form>
+</details>
+@if (_busy)
+{
+    <p class="subtitle" role="status">@T.PairingInProgress</p>
+}
+@if (_error is { } error)
+{
+    <p class="hint error" role="alert">@error</p>
+}
+@if (CanCancel)
+{
+    <div class="pair-action">
+        <button class="btn" disabled="@_busy" @onclick="() => OnCancel.InvokeAsync()">@T.Cancel</button>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public EventCallback OnPaired { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public bool CanCancel { get; set; }
+
+    private string _server = "";
+    private string _code = "";
+    private string _name = "";
+    private PairingLink? _link;
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        AppLinks.Received += OnLink;
+        ReadPendingLink();
+    }
+
+    private void OnLink() => _ = InvokeAsync(() =>
+    {
+        ReadPendingLink();
+        StateHasChanged();
+    });
+
+    private void ReadPendingLink()
+    {
+        if (!_busy && AppLinks.Take() is { } text)
+            SetLink(text);
+    }
+
+    private void SetLink(string text)
+    {
+        if (!PairingLink.TryParse(text, out _link))
+        {
+            _error = T.NotAPairingCode;
+            return;
+        }
+
+        (_server, _code, _error) = (_link!.Server.ToString(), _link.Code, null);
+    }
+
+    private async Task ScanAsync()
+    {
+        if (_busy)
+            return;
+        (_busy, _error) = (true, null);
+        try
+        {
+            var text = await QrScanner.ScanAsync(T.Cancel);
+            if (text is null)
+                _error = await Permissions.CheckStatusAsync<Permissions.Camera>() == PermissionStatus.Granted ? null : T.CameraDenied;
+            else
+                SetLink(text);
+        }
+        finally
+        {
+            _busy = false;
+            ReadPendingLink();
+        }
+    }
+
+    private async Task PairManuallyAsync()
+    {
+        if (!Uri.TryCreate(_server.Trim(), UriKind.Absolute, out var server) || server.Scheme is not ("https" or "http"))
+        {
+            _error = T.InvalidServerAddress;
+            return;
+        }
+
+        await PairAsync(server, _code);
+    }
+
+    private async Task PairAsync(Uri server, string code)
+    {
+        if (_busy)
+            return;
+        (_busy, _error) = (true, null);
+        StateHasChanged();
+        try
+        {
+            await Session.PairAsync(server, code, _name);
+            await OnPaired.InvokeAsync();
+        }
+        catch (VentilationClientException ex)
+        {
+            _error = T.Error(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Security.SecurityException)
+        {
+            _error = T.PairStorageError;
+        }
+        finally
+        {
+            _busy = false;
+            ReadPendingLink();
+        }
+    }
+
+    public void Dispose() => AppLinks.Received -= OnLink;
+}

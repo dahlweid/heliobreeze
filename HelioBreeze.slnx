@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HelioBreeze.Client/HelioBreeze.Client.csproj" />
+    <Project Path="src/HelioBreeze.Contracts/HelioBreeze.Contracts.csproj" />
+    <Project Path="src/HelioBreeze.Device/HelioBreeze.Device.csproj" />
+    <Project Path="src/HelioBreeze.Server/HelioBreeze.Server.csproj" />
+    <Project Path="src/HelioBreeze.UI/HelioBreeze.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HelioBreeze.Device.Tests/HelioBreeze.Device.Tests.csproj" />
+    <Project Path="tests/HelioBreeze.Server.Tests/HelioBreeze.Server.Tests.csproj" />
+    <Project Path="tests/HelioBreeze.UI.Tests/HelioBreeze.UI.Tests.csproj" />
+  </Folder>
+</Solution>

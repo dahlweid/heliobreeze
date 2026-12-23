@@ -1,0 +1,26 @@
+@inherits LayoutComponentBase
+
+<header class="topbar">
+    <span class="brand">
+        <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="@Assets["_content/HelioBreeze.UI/branding/white.png"]" />
+            <img src="@Assets["_content/HelioBreeze.UI/branding/color.png"]" alt="" width="25" height="25" />
+        </picture>
+        HelioBreeze
+    </span>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">@T.Overview</NavLink>
+        <NavLink href="unit">@T.Unit</NavLink>
+        <NavLink href="devices">@T.Apps</NavLink>
+        <NavLink href="log">@T.Log</NavLink>
+    </nav>
+</header>
+
+<main class="content">
+    @Body
+</main>
+<footer class="content muted small">@T.IndependenceNotice</footer>
+
+@code {
+    private static UiText T => UiText.Current;
+}

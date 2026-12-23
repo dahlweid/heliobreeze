@@ -1,0 +1,89 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AppSession Session
+@inject NavigationManager Navigation
+
+@if (!Session.IsInitialized)
+{
+    <div class="placeholder" role="status">@T.Loading</div>
+}
+else
+{
+    var connection = Session.Connection;
+    var showPairing = connection is null || _pairingLink;
+    <header class="appbar">
+        <div class="app-frame appbar-inner">
+            <span class="brand">
+                <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="_content/HelioBreeze.UI/branding/white.png" />
+                    <img src="_content/HelioBreeze.UI/branding/black.png" alt="" width="25" height="25" />
+                </picture>
+                <span>@(showPairing ? "HelioBreeze" : connection?.InstallationName ?? "HelioBreeze")</span>
+            </span>
+            @if (!showPairing)
+            {
+                <NavLink class="appbar-action" href="settings" title="@T.Settings" aria-label="@T.Settings"><AppIcon Name="gear" /></NavLink>
+            }
+        </div>
+    </header>
+    @if (showPairing)
+    {
+        <main class="content">
+            <PairPanel OnPaired="OnPaired" OnCancel="CancelPairing" CanCancel="@(connection is not null)" />
+        </main>
+    }
+    else
+    {
+        <main id="app-content" @key="connection!.DeviceId">
+            <CascadingValue Name="AppLive" Value="@Session.IsConnected">
+                @Body
+            </CascadingValue>
+        </main>
+        <nav class="bottomnav" aria-label="@T.AppNavigation">
+            <div class="app-frame nav-items" data-swipe-tabs>
+                <NavLink href="" Match="NavLinkMatch.All"><span class="tab-icon"><AppIcon Name="home" /></span>@T.Overview</NavLink>
+                <NavLink href="control"><span class="tab-icon"><AppIcon Name="controls" /></span>@T.Controls</NavLink>
+                <NavLink href="unit"><span class="tab-icon"><AppIcon Name="unit" /></span>@T.Unit</NavLink>
+            </div>
+        </nav>
+    }
+}
+
+@code {
+    private static UiText T => UiText.Current;
+
+    /// <summary>A pairing link arrived while paired: show the pairing panel to switch servers.</summary>
+    private bool _pairingLink;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnChanged;
+        AppLinks.Received += OnLink;
+        _pairingLink = AppLinks.HasPending;
+        await Session.InitializeAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnLink() => _ = InvokeAsync(() =>
+    {
+        _pairingLink = true;
+        StateHasChanged();
+    });
+
+    private void OnPaired()
+    {
+        _pairingLink = false;
+        Navigation.NavigateTo("");
+    }
+
+    private void CancelPairing() => _pairingLink = false;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        AppLinks.Received -= OnLink;
+    }
+}

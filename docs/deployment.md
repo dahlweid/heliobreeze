@@ -140,11 +140,12 @@ Set in `.env`; the compose file maps them to `Controller__…` environment varia
 | `SIMULATOR` | `Controller__Simulator` | `false` | Simulated unit instead of the real one |
 
 The weekly schedule is opt-in: enter the unit's web password on the **Gerät / Unit** page. The controller stores it
-in `schedule.json` in the data volume (readable by the container user only) and sends it only to the selected unit,
-only if an IP address is in the home network, and only after its web server identifies itself as easyControls. It
-uses the unit's plain HTTP on the trusted LAN; do not forward or tunnel the unit's web port. The password is not part
-of the image and is never returned by the web UI or API. After a rejected login the controller stops trying until the
-password is entered again.
+in `schedule.json` in the data volume (readable by the container user only) and sends it after the selected unit's
+web server reports the expected easyControls identifier. That identifier does not authenticate the device, and plain
+HTTP does not encrypt the password. Use a trusted local address and network; do not forward or tunnel the unit's web port.
+Leave the schedule feature unconfigured if the path to the unit is not trusted. The password is not part of the image
+and is never returned by the web UI or API. After a rejected login the controller stops trying until the password is
+entered again.
 
 Further settings (normally unchanged): `Controller__ModbusPort` (502), `Controller__RequestTimeout` (`00:00:05`),
 `Controller__PairingCodeLifetime` (`00:10:00`), `Controller__MaxPairedDevices` (10), `Controller__ApiPort` (8080),

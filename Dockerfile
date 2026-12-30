@@ -13,7 +13,7 @@ RUN dotnet publish src/HelioBreeze.Server -c Release ${VERSION:+-p:Version=$VERS
 COPY tools/notices/ tools/notices/
 RUN dotnet run --file tools/notices/Generate.cs -- src/HelioBreeze.Server/obj/project.assets.json /app/THIRD-PARTY-NOTICES.txt
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app .
 # Unit address and paired devices (token hashes only) live here; mounted as a volume so they survive updates.

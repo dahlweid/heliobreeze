@@ -245,7 +245,7 @@ public sealed class VentilationController
         var unit = CreateUnit(host);
         var identity = await unit.IdentifyAsync(cancellationToken);
         JsonFile.Write(_settingsFile, new UnitSettings(host));
-        _logger.LogInformation("Using {Article} at {Host}", identity.Article, host);
+        _logger.LogInformation("Ventilation unit configured");
 
         lock (_gate)
         {

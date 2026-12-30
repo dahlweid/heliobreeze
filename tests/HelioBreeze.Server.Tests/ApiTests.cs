@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace HelioBreeze.Server.Tests;
@@ -360,14 +361,18 @@ public sealed class ApiTests : IAsyncDisposable
         Assert.Equal(ConnectionState.NotConfigured, (await ServerFactory.WaitForStateAsync(client, _ => true)).Connection);
         await AssertProblemAsync(await client.PostAsJsonAsync("/api/v1/commands/fan-level", new FanLevelRequest(1)), 409, "not_configured");
 
-        var identity = await (await client.PutAsJsonAsync("/api/v1/unit", new ConfigureUnitRequest("127.0.0.1"))).Content.ReadFromJsonAsync<UnitIdentity>();
+        const string host = "127.0.0.1";
+        var identity = await (await client.PutAsJsonAsync("/api/v1/unit", new ConfigureUnitRequest(host))).Content.ReadFromJsonAsync<UnitIdentity>();
         Assert.Equal("KWL EC 500W R", identity!.Article);
+        var configurationLog = Assert.Single(factory.Services.GetRequiredService<LogBuffer>().GetEntries(),
+            entry => entry.Area == nameof(VentilationController) && entry.Level == LogLevel.Information);
+        Assert.DoesNotContain(host, configurationLog.Message);
         Assert.Equal(ConnectionState.Online, (await ServerFactory.WaitForStateAsync(client, s => s.Connection == ConnectionState.Online)).Connection);
 
         var restarted = Factory(settings, factory.DataDirectory);
         var restartedClient = await restarted.PairedClientAsync();
         var state = await ServerFactory.WaitForStateAsync(restartedClient, s => s.Connection == ConnectionState.Online);
-        Assert.Equal((ConnectionState.Online, "127.0.0.1"), (state.Connection, state.Unit!.Host));
+        Assert.Equal((ConnectionState.Online, host), (state.Connection, state.Unit!.Host));
     }
 
     [Fact]

@@ -2,6 +2,7 @@
 **/obj/
 **/data/
 .git/
+.dotnet/
 .vs/
 *.md
 deploy/

@@ -17,10 +17,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Restore
         run: dotnet restore HelioBreeze.slnx
@@ -48,10 +48,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Setup Java
         uses: actions/setup-java@v6
@@ -63,7 +63,7 @@ jobs:
         run: dotnet workload install maui-android
 
       - name: Install Android SDK packages
-        run: dotnet build src/HelioBreeze.App -f net10.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME
+        run: dotnet build src/HelioBreeze.App -f net11.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME
 
       - name: Collect Android dependency notices
         run: |
@@ -71,7 +71,7 @@ jobs:
           dotnet run --file tools/notices/Generate.cs -- src/HelioBreeze.App/obj/project.assets.json src/HelioBreeze.App/obj/THIRD-PARTY-NOTICES.txt
 
       - name: Build APK
-        run: dotnet publish src/HelioBreeze.App -f net10.0-android -c Release -p:AndroidSdkDirectory=$ANDROID_HOME -o apk
+        run: dotnet publish src/HelioBreeze.App -f net11.0-android -c Release -p:AndroidSdkDirectory=$ANDROID_HOME -o apk
 
       - name: Verify packaged notices
         run: |

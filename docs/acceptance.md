@@ -28,6 +28,8 @@ With the server and unit on the same LAN, check the following without sending co
 
 On the deployment host:
 
+- [ ] After a .NET upgrade, start the new image on the NAS in simulator mode and check `/healthz` and the LAN dashboard
+      before deploying it with access to the real unit.
 - [ ] Network search on the **Gerät** page finds the unit. Select it and confirm that the saved selection survives a restart.
 - [ ] After 2 minutes the age next to the connection state stays below 2 minutes (polling runs).
 - [ ] Switch the unit off or pull its network cable: the state turns **Offline** within a minute, the dashboard keeps
@@ -54,7 +56,8 @@ Use the web UI first, then repeat a few steps in the app. Note the message shown
 
 ## App
 
-- [ ] Pair with the QR code (needs `PUBLIC_URL`), via the camera app link, and by hand.
+- [ ] On Android, install the new release APK over the previous release and check that pairing is retained.
+- [ ] Pair with the in-app QR scanner (needs `PUBLIC_URL`), via the system camera link with the app closed and already open, and by hand.
 - [ ] The phone appears under **Apps** in the web UI; removing it there sends the app back to pairing.
 - [ ] Fan level, party and filter commands from the app, over mobile data (through the tunnel).
 - [ ] Live updates: change the level in the web UI; the app follows within a second.

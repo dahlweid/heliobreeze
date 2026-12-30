@@ -24,10 +24,10 @@ jobs:
             exit 1
           fi
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Build
         run: dotnet build HelioBreeze.slnx -c Release
@@ -92,10 +92,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Setup Java
         uses: actions/setup-java@v6
@@ -107,7 +107,7 @@ jobs:
         run: dotnet workload install maui-android
 
       - name: Install Android SDK packages
-        run: dotnet build src/HelioBreeze.App -f net10.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME
+        run: dotnet build src/HelioBreeze.App -f net11.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME
 
       - name: Collect Android dependency notices
         run: |
@@ -138,7 +138,7 @@ jobs:
           trap 'rm -f -- "$keystore"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset KEYSTORE_BASE64
-          dotnet publish src/HelioBreeze.App -f net10.0-android -c Release -p:AndroidSdkDirectory=$ANDROID_HOME \
+          dotnet publish src/HelioBreeze.App -f net11.0-android -c Release -p:AndroidSdkDirectory=$ANDROID_HOME \
             "-p:Version=${GITHUB_REF_NAME}" "-p:ApplicationVersion=$((GITHUB_RUN_NUMBER + 100))" \
             -p:AndroidKeyStore=true "-p:AndroidSigningKeyStore=$keystore" "-p:AndroidSigningKeyAlias=$KEY_ALIAS" \
             "-p:AndroidSigningKeyPass=env:KEYSTORE_PASSWORD" "-p:AndroidSigningStorePass=env:KEYSTORE_PASSWORD" -o apk

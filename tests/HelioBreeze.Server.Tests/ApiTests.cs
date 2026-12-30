@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using HelioBreeze.Contracts;
 using HelioBreeze.Device.Simulation;
 using HelioBreeze.Device.Tests;
@@ -406,10 +407,15 @@ public sealed class ApiTests : IAsyncDisposable
     public async Task OpenApi_DescribesCommandsAnonymously()
     {
         var document = await Factory().CreateClient().GetStringAsync("/openapi/v1.json");
+        using var json = JsonDocument.Parse(document);
 
         Assert.Contains("SetFanLevel", document);
         Assert.Contains("GetWeeklySchedule", document);
-        Assert.Contains("bearer", document);
+        Assert.StartsWith("3.1.", json.RootElement.GetProperty("openapi").GetString());
+        var bearer = json.RootElement.GetProperty("components").GetProperty("securitySchemes").GetProperty("bearer");
+        Assert.Equal("http", bearer.GetProperty("type").GetString());
+        Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
+        Assert.Equal(0, json.RootElement.GetProperty("security")[0].GetProperty("bearer").GetArrayLength());
     }
 
     [Theory]

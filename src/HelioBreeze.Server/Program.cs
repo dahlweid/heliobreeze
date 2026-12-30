@@ -55,25 +55,30 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(json => ContractJson.Configure(json.SerializerOptions));
 builder.Services.AddSignalR().AddJsonProtocol(json => ContractJson.Configure(json.PayloadSerializerOptions));
-builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer((document, _, _) =>
+builder.Services.AddOpenApi(openApi =>
 {
-    document.Info = new OpenApiInfo
+    // Keep serving OpenAPI 3.1 to existing consumers.
+    openApi.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
+    openApi.AddDocumentTransformer((document, _, _) =>
     {
-        Title = "HelioBreeze controller API",
-        Version = "v1",
-        Description = "Controls a Helios KWL through the controller server. Authenticate with the bearer token from POST /api/v1/pairing.",
-    };
-    document.Components ??= new OpenApiComponents();
-    document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-    document.Components.SecuritySchemes["bearer"] = new OpenApiSecurityScheme
-    {
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        Description = "Device token from POST /api/v1/pairing.",
-    };
-    document.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("bearer", document)] = [] }];
-    return Task.CompletedTask;
-}));
+        document.Info = new OpenApiInfo
+        {
+            Title = "HelioBreeze controller API",
+            Version = "v1",
+            Description = "Controls a Helios KWL through the controller server. Authenticate with the bearer token from POST /api/v1/pairing.",
+        };
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["bearer"] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            Description = "Device token from POST /api/v1/pairing.",
+        };
+        document.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("bearer", document)] = [] }];
+        return Task.CompletedTask;
+    });
+});
 
 var app = builder.Build();
 

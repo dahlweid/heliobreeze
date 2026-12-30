@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <!-- iOS is only built on macOS; the code is kept buildable there, Android is the target device. -->
-    <TargetFrameworks>net10.0-android</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net10.0-ios</TargetFrameworks>
+    <TargetFrameworks>net11.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net11.0-ios</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <RootNamespace>HelioBreeze.App</RootNamespace>
     <UseMaui>true</UseMaui>

@@ -2,7 +2,7 @@
 
   <!-- Talks to the ventilation unit over Modbus TCP. Only the server references this project. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>

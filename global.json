@@ -1,0 +1,9 @@
+{
+  "sdk": {
+    "version": "11.0.101",
+    "rollForward": "disable",
+    "allowPrerelease": false,
+    "workloadVersion": "11.0.101.2",
+    "paths": [".dotnet", "$host$"]
+  }
+}

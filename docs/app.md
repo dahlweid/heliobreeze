@@ -115,19 +115,19 @@ whenever the open app receives a new state.
 
 Requirements:
 
-- .NET 10 SDK with the MAUI Android workload: `dotnet workload install maui-android`
-- JDK 17 or 21
-- Android SDK; the build can install the required packages:
+- .NET 11 SDK pinned in [global.json](../global.json), with the MAUI Android workload: `dotnet workload install maui-android`
+- JDK 21, as used in CI
+- Android SDK targeting API 37; the build can install the required packages. The APK still supports Android API 26 and later.
 
 ```powershell
-dotnet build src/HelioBreeze.App -f net10.0-android -t:InstallAndroidDependencies `
+dotnet build src/HelioBreeze.App -f net11.0-android -t:InstallAndroidDependencies `
   -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=<sdk> -p:JavaSdkDirectory=<jdk>
 ```
 
 Build the APK:
 
 ```powershell
-dotnet publish src/HelioBreeze.App -f net10.0-android -c Release -o apk
+dotnet publish src/HelioBreeze.App -f net11.0-android -c Release -o apk
 ```
 
 `apk/de.dahlweid.heliobreeze-Signed.apk` is the installable file.
@@ -166,5 +166,7 @@ The release workflow also sets the version name to the git tag and the version c
 
 ### iOS
 
-`Platforms/iOS` contains the app delegate, the camera permission text and the `heliobreeze` URL scheme. On macOS
-with Xcode, `dotnet build src/HelioBreeze.App -f net10.0-ios` builds it. There is no iOS widget.
+On macOS with Xcode 27.3 selected, install the MAUI iOS workload (`dotnet workload install maui-ios`) in addition
+to the Android workload. Build with `dotnet build src/HelioBreeze.App -f net11.0-ios`.
+The scene delegate handles `heliobreeze` pairing links both on launch and while the app is running.
+There is no iOS widget.

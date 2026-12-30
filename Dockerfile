@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 # Set by the release workflow from the git tag; empty means the VersionPrefix from Directory.Build.props.
 ARG VERSION=
 WORKDIR /src
-COPY Directory.Build.props Directory.Packages.props HelioBreeze.slnx ./
+COPY global.json Directory.Build.props Directory.Packages.props HelioBreeze.slnx ./
 COPY src/HelioBreeze.Contracts/ src/HelioBreeze.Contracts/
 COPY src/HelioBreeze.Device/ src/HelioBreeze.Device/
 COPY src/HelioBreeze.UI/ src/HelioBreeze.UI/
@@ -13,7 +13,7 @@ RUN dotnet publish src/HelioBreeze.Server -c Release ${VERSION:+-p:Version=$VERS
 COPY tools/notices/ tools/notices/
 RUN dotnet run --file tools/notices/Generate.cs -- src/HelioBreeze.Server/obj/project.assets.json /app/THIRD-PARTY-NOTICES.txt
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app .
 # Unit address and paired devices (token hashes only) live here; mounted as a volume so they survive updates.

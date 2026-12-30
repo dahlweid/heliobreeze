@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 # Set by the release workflow from the git tag; empty means the VersionPrefix from Directory.Build.props.
 ARG VERSION=
 WORKDIR /src

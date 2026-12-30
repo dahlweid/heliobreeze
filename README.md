@@ -63,7 +63,7 @@ password on the controller to show the program. See [the app guide](docs/app.md#
 ## Try without hardware
 
 Run the controller against its built-in simulator to try the dashboard without connecting a ventilation unit.
-From the repository root, with the .NET 10 SDK installed:
+From the repository root, with the .NET 11 SDK version pinned in [global.json](global.json) installed:
 
 ```sh
 Controller__Simulator=true ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/HelioBreeze.Server
@@ -88,6 +88,7 @@ Open [localhost:8081](http://localhost:8081). The demo simulates live readings a
 
 Run `dotnet test HelioBreeze.slnx` to test the controller, API and shared UI without hardware. The MAUI app
 is built separately; see the [Android build instructions](docs/app.md#build).
+When updating `global.json`, keep the SDK image tag in the [Dockerfile](Dockerfile) in sync with the SDK version.
 
 Manage NuGet versions in [Directory.Packages.props](Directory.Packages.props) and keep package references
 in the projects that use them. Dependabot scans both `src` and `tests`, including the MAUI app outside the solution.

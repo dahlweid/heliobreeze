@@ -4,6 +4,9 @@ The server runs as a Docker container on the NAS (Synology DS423+, x64), optiona
 The app reaches the API through the Cloudflare tunnel; other services on the NAS (e.g. the home MCP server) reach it on
 the internal Docker network `heliobreeze-api`. The web UI is only reachable in the home network.
 
+The .NET 11 controller image requires an x86-64-v2 or newer CPU. Check the image on the target NAS before upgrading
+the running controller; see the [real-device checklist](acceptance.md).
+
 ```text
 Phone ──https──▶ Cloudflare ──tunnel──▶ cloudflared ──http──▶ controller:8080 (API, hub)
 home-mcp ───────────── heliobreeze-api network ──────────http──▶ heliobreeze-controller:8080 (API)

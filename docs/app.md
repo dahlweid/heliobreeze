@@ -115,7 +115,8 @@ whenever the open app receives a new state.
 
 Requirements:
 
-- .NET 11 SDK pinned in [global.json](../global.json), with the MAUI Android workload: `dotnet workload install maui-android`
+- .NET 11 SDK pinned in [global.json](../global.json), with the MAUI Android workload:
+  `dotnet workload install maui-android --version 11.0.101.2`
 - JDK 21, as used in CI
 - Android SDK targeting API 37; the build can install the required packages. The APK still supports Android API 26 and later.
 
@@ -166,7 +167,7 @@ The release workflow also sets the version name to the git tag and the version c
 
 ### iOS
 
-On macOS with Xcode 27.3 selected, install the MAUI iOS workload (`dotnet workload install maui-ios`) in addition
-to the Android workload. Build with `dotnet build src/HelioBreeze.App -f net11.0-ios`.
+On macOS with Xcode 27.3 selected, install the MAUI iOS workload (`dotnet workload install maui-ios --version 11.0.101.2`)
+in addition to the Android workload. Build with `dotnet build src/HelioBreeze.App -f net11.0-ios`.
 The scene delegate handles `heliobreeze` pairing links both on launch and while the app is running.
 There is no iOS widget.

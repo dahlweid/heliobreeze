@@ -104,7 +104,7 @@ jobs:
           java-version: '21'
 
       - name: Install MAUI Android workload
-        run: dotnet workload install maui-android
+        run: dotnet workload install maui-android --version 11.0.101.2
 
       - name: Install Android SDK packages
         run: dotnet build src/HelioBreeze.App -f net11.0-android -t:InstallAndroidDependencies -p:AcceptAndroidSDKLicenses=True -p:AndroidSdkDirectory=$ANDROID_HOME

@@ -3,7 +3,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 # Set by the release workflow from the git tag; empty means the VersionPrefix from Directory.Build.props.
 ARG VERSION=
 WORKDIR /src
-COPY Directory.Build.props HelioBreeze.slnx ./
+COPY Directory.Build.props Directory.Packages.props HelioBreeze.slnx ./
 COPY src/HelioBreeze.Contracts/ src/HelioBreeze.Contracts/
 COPY src/HelioBreeze.Device/ src/HelioBreeze.Device/
 COPY src/HelioBreeze.UI/ src/HelioBreeze.UI/

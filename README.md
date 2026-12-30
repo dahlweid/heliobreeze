@@ -89,6 +89,9 @@ Open [localhost:8081](http://localhost:8081). The demo simulates live readings a
 Run `dotnet test HelioBreeze.slnx` to test the controller, API and shared UI without hardware. The MAUI app
 is built separately; see the [Android build instructions](docs/app.md#build).
 
+Manage NuGet versions in [Directory.Packages.props](Directory.Packages.props) and keep package references
+in the projects that use them. Dependabot scans both `src` and `tests`, including the MAUI app outside the solution.
+
 When opening an [issue](https://github.com/dahlweid/heliobreeze/issues), include the project version, unit
 model, firmware version and steps to reproduce. Remove passwords, tokens and real hostnames from logs before posting.
 Follow the [security policy](SECURITY.md) for security reports instead of opening a public issue.
